@@ -50,6 +50,7 @@ import com.nmaclean.minimaltv.ui.components.metricCards
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
 import com.nmaclean.minimaltv.ui.theme.TvPillButton
+import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
 
 private enum class SmartHomeDetailKind(val title: String) {
@@ -71,6 +72,7 @@ fun SmartHomeScreen(
     onToggleLight: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = TvTheme.colors
     var activeDetail by remember { mutableStateOf<SmartHomeDetailKind?>(null) }
 
     BackHandler(enabled = activeDetail != null) {
@@ -90,13 +92,13 @@ fun SmartHomeScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Smart Home",
-                        color = MidnightCyanTokens.TextPrimary,
+                        color = colors.textPrimary,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = if (haConfigured) "Home Assistant • Select any card for details & controls" else "Home Assistant is not configured",
-                        color = MidnightCyanTokens.TextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 14.sp
                     )
                 }
@@ -105,7 +107,7 @@ fun SmartHomeScreen(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            val metrics = dashboard.metricCards()
+            val metrics = dashboard.metricCards(colors)
             val solarExtra = remember(dashboard.details.solarRows) { dashboard.details.solarRows.take(3) }
             val climateExtra = remember(dashboard.details.climateRows) { dashboard.details.climateRows.take(3) }
             val evExtra = remember(dashboard.details.evRows) { dashboard.details.evRows.take(3) }
@@ -200,6 +202,7 @@ private fun SmartHomeDetailModal(
     onToggleLight: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = TvTheme.colors
     val closeFocus = remember { FocusRequester() }
     LaunchedEffect(kind) {
         runCatching { closeFocus.requestFocus() }
@@ -220,7 +223,7 @@ private fun SmartHomeDetailModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xCC060A12)),
+                .background(colors.scrim),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -228,7 +231,7 @@ private fun SmartHomeDetailModal(
                     .widthIn(min = 520.dp, max = 720.dp)
                     .fillMaxHeight(0.84f)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MidnightCyanTokens.ModalBg)
+                    .background(colors.modalBg)
                     .focusCyanBorder(isFocused = false, cornerRadius = 16.dp)
                     .padding(24.dp)
             ) {
@@ -239,7 +242,7 @@ private fun SmartHomeDetailModal(
                 ) {
                     Text(
                         text = kind.title,
-                        color = MidnightCyanTokens.CyanAccent,
+                        color = colors.accent,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -262,7 +265,7 @@ private fun SmartHomeDetailModal(
                         item {
                             Text(
                                 text = "LIGHTS (PRESS OK TO TOGGLE)",
-                                color = MidnightCyanTokens.CyanAccent,
+                                color = colors.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
@@ -275,7 +278,7 @@ private fun SmartHomeDetailModal(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "TEMPERATURES & WEATHER",
-                                color = MidnightCyanTokens.CyanAccent,
+                                color = colors.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
@@ -295,13 +298,14 @@ private fun SmartHomeDetailModal(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
+    val colors = TvTheme.colors
     var focused by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .focusCyanBorder(isFocused = focused, cornerRadius = 10.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) MidnightCyanTokens.CardBgElevated else MidnightCyanTokens.CardBg)
+            .background(if (focused) colors.surfaceElevated else colors.surface)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onToggle)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -310,7 +314,7 @@ private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
     ) {
         Text(
             text = light.name,
-            color = MidnightCyanTokens.TextPrimary,
+            color = colors.textPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium
         )
@@ -322,12 +326,12 @@ private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (light.isOn) MidnightCyanTokens.CyanAccent else MidnightCyanTokens.BgGradientBottom)
+                .background(if (light.isOn) colors.accent else colors.bgBottom)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
             Text(
                 text = badgeText,
-                color = if (light.isOn) MidnightCyanTokens.PillSelectedText else MidnightCyanTokens.TextSecondary,
+                color = if (light.isOn) colors.onAccent else colors.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -338,13 +342,14 @@ private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun DetailKeyValueRow(row: HaDetailRow) {
+    val colors = TvTheme.colors
     var focused by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .focusCyanBorder(isFocused = focused, cornerRadius = 10.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) MidnightCyanTokens.CardBgElevated else MidnightCyanTokens.CardBg)
+            .background(if (focused) colors.surfaceElevated else colors.surface)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .padding(horizontal = 16.dp, vertical = 11.dp),
@@ -353,13 +358,13 @@ private fun DetailKeyValueRow(row: HaDetailRow) {
     ) {
         Text(
             text = row.label,
-            color = MidnightCyanTokens.TextSecondary,
+            color = colors.textSecondary,
             fontSize = 14.sp,
             modifier = Modifier.weight(1f)
         )
         Text(
             text = row.value,
-            color = if (row.highlight) MidnightCyanTokens.CyanAccent else MidnightCyanTokens.TextPrimary,
+            color = if (row.highlight) colors.accent else colors.textPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold
         )

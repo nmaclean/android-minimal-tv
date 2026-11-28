@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,16 +24,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,11 +63,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
+import com.nmaclean.minimaltv.ui.theme.ThemePresets
+import com.nmaclean.minimaltv.ui.theme.TvPalette
 import com.nmaclean.minimaltv.ui.theme.TvPillButton
 import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
@@ -74,6 +83,13 @@ private enum class SettingsPage {
     HOME_ASSISTANT
 }
 
+private enum class StatusTone {
+    NEUTRAL,
+    ACCENT,
+    SUCCESS,
+    ERROR
+}
+
 private data class SettingsHubOption(
     val title: String,
     val subtitle: String,
@@ -82,7 +98,7 @@ private data class SettingsHubOption(
 )
 
 /**
- * Midnight-Cyan Compose Settings Hub + sub-screens (General Settings, Home Assistant, App Updates),
+ * Compose Settings Hub + sub-screens (General Settings, Home Assistant, App Updates),
  * structured after android-tvheadend-tif's InputManagerActivity / GeneralSettingsActivity.
  */
 class SettingsActivity : ComponentActivity() {
@@ -95,19 +111,21 @@ class SettingsActivity : ComponentActivity() {
     private val tokenState = mutableStateOf("")
     private val savedUrlPreviewState = mutableStateOf("")
     private val maskedTokenPreviewState = mutableStateOf("")
-    private val haStatusState = mutableStateOf<Pair<String, Color>?>(null)
+    private val haStatusState = mutableStateOf<Pair<String, StatusTone>?>(null)
     private val isTestingState = mutableStateOf(false)
 
     private val webServerRunningState = mutableStateOf(false)
-    private val webServerBannerState = mutableStateOf("Web config server stopped" to MidnightCyanTokens.TextSecondary)
+    private val webServerBannerState = mutableStateOf("Web config server stopped" to StatusTone.NEUTRAL)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeRepository.init(this)
         preferences = HomeAssistantPreferences(this)
         populateCurrentConfig()
 
         setContent {
-            TvTheme {
+            val palette by ThemeRepository.palette.collectAsState()
+            TvTheme(palette = palette) {
                 SettingsHost()
             }
         }
@@ -146,18 +164,19 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    @OptIn(ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
+    @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun SettingsHubScreen(
         onOpenGeneral: () -> Unit,
         onOpenHomeAssistant: () -> Unit,
         onOpenUpdates: () -> Unit
     ) {
+        val colors = TvTheme.colors
         val options = remember {
             listOf(
                 SettingsHubOption(
                     title = "General Settings",
-                    subtitle = "System settings, network, TV inputs & permissions",
+                    subtitle = "App theme, system settings, network, TV inputs & permissions",
                     iconRes = R.drawable.ic_nav_settings,
                     onClick = onOpenGeneral
                 ),
@@ -179,7 +198,7 @@ class SettingsActivity : ComponentActivity() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MidnightCyanTokens.BgGradientTop)
+                .background(colors.bgTop)
                 .padding(
                     horizontal = MidnightCyanTokens.OverscanHorizontal,
                     vertical = MidnightCyanTokens.OverscanVertical
@@ -211,6 +230,7 @@ class SettingsActivity : ComponentActivity() {
     @OptIn(ExperimentalTvMaterial3Api::class)
     @Composable
     private fun SettingsHubCard(option: SettingsHubOption) {
+        val colors = TvTheme.colors
         var isFocused by remember { mutableStateOf(false) }
 
         Row(
@@ -219,7 +239,7 @@ class SettingsActivity : ComponentActivity() {
                 .height(124.dp)
                 .focusCyanBorder(isFocused = isFocused)
                 .clip(RoundedCornerShape(MidnightCyanTokens.CardCornerRadius))
-                .background(if (isFocused) MidnightCyanTokens.CardBgElevated else MidnightCyanTokens.CardBg)
+                .background(if (isFocused) colors.surfaceElevated else colors.surface)
                 .onFocusChanged { isFocused = it.isFocused }
                 .clickable(onClick = option.onClick)
                 .padding(20.dp),
@@ -229,19 +249,19 @@ class SettingsActivity : ComponentActivity() {
             Icon(
                 painter = painterResource(option.iconRes),
                 contentDescription = option.title,
-                tint = if (isFocused) MidnightCyanTokens.CyanAccent else MidnightCyanTokens.TextSecondary,
+                tint = if (isFocused) colors.accent else colors.textSecondary,
                 modifier = Modifier.size(34.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = option.title,
-                    color = MidnightCyanTokens.TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = option.subtitle,
-                    color = MidnightCyanTokens.TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 13.sp
                 )
             }
@@ -251,13 +271,16 @@ class SettingsActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun GeneralSettingsScreen() {
+        val colors = TvTheme.colors
         val firstItemFocus = remember { FocusRequester() }
+        var showThemePicker by remember { mutableStateOf(false) }
+
         LaunchedEffect(Unit) { runCatching { firstItemFocus.requestFocus() } }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MidnightCyanTokens.BgGradientTop)
+                .background(colors.bgTop)
                 .padding(
                     horizontal = MidnightCyanTokens.OverscanHorizontal,
                     vertical = MidnightCyanTokens.OverscanVertical
@@ -265,7 +288,7 @@ class SettingsActivity : ComponentActivity() {
         ) {
             SettingsHeader(
                 title = "General Settings",
-                subtitle = "Android TV system settings, inputs & app permissions"
+                subtitle = "Theme, Android TV system settings, inputs & app permissions"
             )
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -277,13 +300,26 @@ class SettingsActivity : ComponentActivity() {
                     .fillMaxSize()
                     .focusRestorer()
             ) {
-                item { SectionLabel("SYSTEM") }
+                item { SectionLabel("APPEARANCE") }
+                item {
+                    SettingsRowItem(
+                        title = "App Theme",
+                        summary = "Choose launcher color palette",
+                        badgeText = colors.displayName,
+                        onClick = { showThemePicker = true },
+                        modifier = Modifier.focusRequester(firstItemFocus)
+                    )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionLabel("SYSTEM")
+                }
                 item {
                     SettingsRowItem(
                         title = "Android TV Settings",
                         summary = "Open device display, sound, apps & accounts settings",
-                        onClick = { launchAction(Settings.ACTION_SETTINGS) },
-                        modifier = Modifier.focusRequester(firstItemFocus)
+                        onClick = { launchAction(Settings.ACTION_SETTINGS) }
                     )
                 }
                 item {
@@ -330,11 +366,140 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         }
+
+        if (showThemePicker) {
+            ThemePickerDialog(
+                currentPalette = colors,
+                onSelect = { selected ->
+                    ThemeRepository.selectTheme(this@SettingsActivity, selected.id)
+                    showThemePicker = false
+                },
+                onDismiss = { showThemePicker = false }
+            )
+        }
+    }
+
+    @OptIn(ExperimentalTvMaterial3Api::class)
+    @Composable
+    private fun ThemePickerDialog(
+        currentPalette: TvPalette,
+        onSelect: (TvPalette) -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        val colors = TvTheme.colors
+        val selectedFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { selectedFocus.requestFocus() } }
+
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.scrim),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 480.dp, max = 640.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.modalBg)
+                        .focusCyanBorder(isFocused = false, cornerRadius = 16.dp)
+                        .padding(24.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Select App Theme",
+                            color = colors.accent,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        TvPillButton(label = "Close", selected = false, onClick = onDismiss)
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(4.dp)
+                    ) {
+                        items(ThemePresets.all, key = { it.id }) { preset ->
+                            val isSelected = preset.id == currentPalette.id
+                            var focused by remember { mutableStateOf(false) }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (isSelected) Modifier.focusRequester(selectedFocus) else Modifier)
+                                    .focusCyanBorder(isFocused = focused, cornerRadius = 10.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (focused) colors.surfaceElevated else colors.surface)
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .clickable { onSelect(preset) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    // Palette preview swatches: background, surface, accent
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        ColorSwatch(preset.bgTop, colors.divider)
+                                        ColorSwatch(preset.surface, colors.divider)
+                                        ColorSwatch(preset.accent, colors.divider)
+                                    }
+                                    Text(
+                                        text = preset.displayName,
+                                        color = colors.textPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(colors.accent)
+                                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "ACTIVE",
+                                            color = colors.onAccent,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ColorSwatch(color: Color, borderColor: Color) {
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(color)
+                .border(1.dp, borderColor, CircleShape)
+        )
     }
 
     @OptIn(ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
     @Composable
     private fun HomeAssistantSettingsScreen() {
+        val colors = TvTheme.colors
         val url by urlState
         val token by tokenState
         val savedUrlPreview by savedUrlPreviewState
@@ -349,7 +514,7 @@ class SettingsActivity : ComponentActivity() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MidnightCyanTokens.BgGradientTop)
+                .background(colors.bgTop)
                 .padding(
                     horizontal = MidnightCyanTokens.OverscanHorizontal,
                     vertical = MidnightCyanTokens.OverscanVertical
@@ -375,7 +540,7 @@ class SettingsActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(MidnightCyanTokens.CardCornerRadius))
-                            .background(MidnightCyanTokens.CardBg)
+                            .background(colors.surface)
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -383,13 +548,13 @@ class SettingsActivity : ComponentActivity() {
                         Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                             Text(
                                 text = "Local Web Config Server",
-                                color = MidnightCyanTokens.TextPrimary,
+                                color = colors.textPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = webBanner.first,
-                                color = webBanner.second,
+                                color = toneColor(webBanner.second, colors),
                                 fontSize = 13.sp
                             )
                         }
@@ -413,7 +578,7 @@ class SettingsActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(MidnightCyanTokens.CardCornerRadius))
-                            .background(MidnightCyanTokens.CardBg)
+                            .background(colors.surface)
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -451,11 +616,11 @@ class SettingsActivity : ComponentActivity() {
                                 selected = false,
                                 onClick = ::saveConfiguration
                             )
-                            haStatus?.let { (msg, color) ->
+                            haStatus?.let { (msg, tone) ->
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = msg,
-                                    color = color,
+                                    color = toneColor(tone, colors),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -467,12 +632,20 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private fun toneColor(tone: StatusTone, colors: TvPalette): Color = when (tone) {
+        StatusTone.NEUTRAL -> colors.textSecondary
+        StatusTone.ACCENT -> colors.accent
+        StatusTone.SUCCESS -> colors.success
+        StatusTone.ERROR -> colors.error
+    }
+
     @OptIn(ExperimentalTvMaterial3Api::class)
     @Composable
     private fun SettingsHeader(
         title: String,
         subtitle: String
     ) {
+        val colors = TvTheme.colors
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -481,13 +654,13 @@ class SettingsActivity : ComponentActivity() {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = MidnightCyanTokens.TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = subtitle,
-                    color = MidnightCyanTokens.TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 14.sp
                 )
             }
@@ -504,6 +677,7 @@ class SettingsActivity : ComponentActivity() {
         onClick: () -> Unit,
         modifier: Modifier = Modifier
     ) {
+        val colors = TvTheme.colors
         var isFocused by remember { mutableStateOf(false) }
 
         Row(
@@ -511,7 +685,7 @@ class SettingsActivity : ComponentActivity() {
                 .fillMaxWidth()
                 .focusCyanBorder(isFocused = isFocused)
                 .clip(RoundedCornerShape(MidnightCyanTokens.CardCornerRadius))
-                .background(if (isFocused) MidnightCyanTokens.CardBgElevated else MidnightCyanTokens.CardBg)
+                .background(if (isFocused) colors.surfaceElevated else colors.surface)
                 .onFocusChanged { isFocused = it.isFocused }
                 .clickable(onClick = onClick)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -521,13 +695,13 @@ class SettingsActivity : ComponentActivity() {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = MidnightCyanTokens.TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = summary,
-                    color = MidnightCyanTokens.TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 13.sp
                 )
             }
@@ -535,12 +709,12 @@ class SettingsActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(MidnightCyanTokens.BgGradientBottom)
+                        .background(colors.bgBottom)
                         .padding(horizontal = 14.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = badgeText,
-                        color = MidnightCyanTokens.CyanAccent,
+                        color = colors.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -560,6 +734,7 @@ class SettingsActivity : ComponentActivity() {
         keyboardType: KeyboardType,
         isPassword: Boolean
     ) {
+        val colors = TvTheme.colors
         var boxFocused by remember { mutableStateOf(false) }
         var editing by remember { mutableStateOf(false) }
         val boxFocus = remember { FocusRequester() }
@@ -587,13 +762,13 @@ class SettingsActivity : ComponentActivity() {
             ) {
                 Text(
                     text = label,
-                    color = MidnightCyanTokens.TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = preview,
-                    color = MidnightCyanTokens.TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 12.sp
                 )
             }
@@ -602,7 +777,7 @@ class SettingsActivity : ComponentActivity() {
                     .fillMaxWidth()
                     .focusCyanBorder(isFocused = boxFocused || editing, cornerRadius = 10.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MidnightCyanTokens.ModalBg)
+                    .background(colors.modalBg)
                     .focusRequester(boxFocus)
                     .onFocusChanged { boxFocused = it.hasFocus }
                     .clickable { editing = true }
@@ -611,7 +786,7 @@ class SettingsActivity : ComponentActivity() {
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        color = MidnightCyanTokens.TextMuted,
+                        color = colors.textMuted,
                         fontSize = 14.sp
                     )
                 }
@@ -620,8 +795,8 @@ class SettingsActivity : ComponentActivity() {
                     onValueChange = onValueChange,
                     singleLine = true,
                     visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                    textStyle = TextStyle(color = MidnightCyanTokens.TextPrimary, fontSize = 14.sp),
-                    cursorBrush = SolidColor(MidnightCyanTokens.CyanAccent),
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.sp),
+                    cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = keyboardType,
                         imeAction = ImeAction.Done
@@ -642,7 +817,7 @@ class SettingsActivity : ComponentActivity() {
     private fun SectionLabel(text: String) {
         Text(
             text = text,
-            color = MidnightCyanTokens.CyanAccent,
+            color = TvTheme.colors.accent,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp
@@ -659,7 +834,7 @@ class SettingsActivity : ComponentActivity() {
         if (localConfigWebServer != null) return
         val ip = LocalConfigWebServer.getLocalIpv4Address(this)
         if (ip == null) {
-            webServerBannerState.value = "Local setup server unavailable" to MidnightCyanTokens.TextSecondary
+            webServerBannerState.value = "Local setup server unavailable" to StatusTone.NEUTRAL
             return
         }
 
@@ -668,16 +843,16 @@ class SettingsActivity : ComponentActivity() {
                 preferences = preferences,
                 onConfigSaved = { savedUrl ->
                     populateCurrentConfig()
-                    haStatusState.value = "Saved from browser for $savedUrl" to MidnightCyanTokens.SuccessGreen
+                    haStatusState.value = "Saved from browser for $savedUrl" to StatusTone.SUCCESS
                     Toast.makeText(this, "Saved Home Assistant config from browser", Toast.LENGTH_LONG).show()
                 }
             )
             val port = server.start()
             localConfigWebServer = server
             webServerRunningState.value = true
-            webServerBannerState.value = "Configure from phone/PC browser: http://$ip:$port" to MidnightCyanTokens.CyanAccent
+            webServerBannerState.value = "Configure from phone/PC browser: http://$ip:$port" to StatusTone.ACCENT
         } catch (_: Exception) {
-            webServerBannerState.value = "Local setup server unavailable" to MidnightCyanTokens.TextSecondary
+            webServerBannerState.value = "Local setup server unavailable" to StatusTone.NEUTRAL
         }
     }
 
@@ -685,7 +860,7 @@ class SettingsActivity : ComponentActivity() {
         localConfigWebServer?.stop()
         localConfigWebServer = null
         webServerRunningState.value = false
-        webServerBannerState.value = "Web config server stopped" to MidnightCyanTokens.TextSecondary
+        webServerBannerState.value = "Web config server stopped" to StatusTone.NEUTRAL
     }
 
     private fun populateCurrentConfig() {
@@ -702,29 +877,29 @@ class SettingsActivity : ComponentActivity() {
         val trimmedToken = tokenState.value.trim()
 
         if (normalizedUrl.isEmpty() || trimmedToken.isEmpty()) {
-            haStatusState.value = "Enter both a Home Assistant URL and an access token." to Color(0xFFF87171)
+            haStatusState.value = "Enter both a Home Assistant URL and an access token." to StatusTone.ERROR
             return
         }
 
         preferences.save(normalizedUrl, trimmedToken)
         populateCurrentConfig()
-        haStatusState.value = "Saved configuration for $normalizedUrl" to MidnightCyanTokens.SuccessGreen
+        haStatusState.value = "Saved configuration for $normalizedUrl" to StatusTone.SUCCESS
     }
 
     private fun runConnectionTest() {
         val url = urlState.value
         val token = tokenState.value
         isTestingState.value = true
-        haStatusState.value = "Testing connection..." to MidnightCyanTokens.TextSecondary
+        haStatusState.value = "Testing connection..." to StatusTone.NEUTRAL
 
         ioExecutor.execute {
             val result = HomeAssistantManager.testConnection(url, token)
             runOnUiThread {
                 isTestingState.value = false
                 haStatusState.value = result.message to if (result.success) {
-                    MidnightCyanTokens.SuccessGreen
+                    StatusTone.SUCCESS
                 } else {
-                    Color(0xFFF87171)
+                    StatusTone.ERROR
                 }
             }
         }

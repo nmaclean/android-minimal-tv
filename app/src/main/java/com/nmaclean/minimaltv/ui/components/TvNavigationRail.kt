@@ -36,6 +36,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.R
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
+import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
 
 enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
@@ -58,6 +59,7 @@ fun TvNavigationRail(
     onReboot: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = TvTheme.colors
     var railHasFocus by remember { mutableStateOf(false) }
     val width by animateDpAsState(
         targetValue = if (railHasFocus) MidnightCyanTokens.RailExpandedWidth else MidnightCyanTokens.RailCollapsedWidth,
@@ -69,7 +71,7 @@ fun TvNavigationRail(
         modifier = modifier
             .width(width)
             .fillMaxHeight()
-            .background(MidnightCyanTokens.RailBg)
+            .background(colors.railBg)
             .onFocusChanged { railHasFocus = it.hasFocus }
             .padding(vertical = MidnightCyanTokens.OverscanVertical, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -125,16 +127,17 @@ private fun RailNavItem(
     expanded: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = TvTheme.colors
     var itemFocused by remember { mutableStateOf(false) }
     val pillColor = when {
-        selected -> MidnightCyanTokens.RailSelectedPill
-        itemFocused -> MidnightCyanTokens.CardBgElevated
+        selected -> colors.railSelectedPill
+        itemFocused -> colors.surfaceElevated
         else -> Color.Transparent
     }
     val contentColor = if (selected || itemFocused) {
-        MidnightCyanTokens.CyanAccent
+        colors.accent
     } else {
-        MidnightCyanTokens.TextSecondary
+        colors.textSecondary
     }
     val shape = RoundedCornerShape(12.dp)
 
@@ -161,7 +164,7 @@ private fun RailNavItem(
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = destination.label,
-                color = if (selected || itemFocused) MidnightCyanTokens.TextPrimary else MidnightCyanTokens.TextSecondary,
+                color = if (selected || itemFocused) colors.textPrimary else colors.textSecondary,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,

@@ -55,6 +55,7 @@ import com.nmaclean.minimaltv.ui.components.TvMediaCard
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
 import com.nmaclean.minimaltv.ui.theme.TvPillButton
+import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
 
 /**
@@ -73,6 +74,7 @@ fun SearchScreen(
     weatherText: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = TvTheme.colors
     var query by remember { mutableStateOf("") }
     var scope by remember { mutableStateOf(AppCategory.ALL) }
     var barFocused by remember { mutableStateOf(false) }
@@ -115,7 +117,7 @@ fun SearchScreen(
                     .padding(end = 24.dp)
                     .focusCyanBorder(isFocused = barFocused || editing, cornerRadius = 12.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MidnightCyanTokens.CardBg)
+                    .background(colors.surface)
                     .focusRequester(barFocus)
                     .onFocusChanged { barFocused = it.hasFocus }
                     .clickable { editing = true }
@@ -126,13 +128,13 @@ fun SearchScreen(
                 Icon(
                     painter = painterResource(R.drawable.ic_nav_search),
                     contentDescription = "Search",
-                    tint = if (barFocused || editing) MidnightCyanTokens.CyanAccent else MidnightCyanTokens.TextSecondary
+                    tint = if (barFocused || editing) colors.accent else colors.textSecondary
                 )
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
                             text = if (editing) "Type to search apps…" else "Press OK to search apps or YouTube…",
-                            color = MidnightCyanTokens.TextMuted,
+                            color = colors.textMuted,
                             fontSize = 15.sp
                         )
                     }
@@ -140,8 +142,8 @@ fun SearchScreen(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = MidnightCyanTokens.TextPrimary, fontSize = 15.sp),
-                        cursorBrush = SolidColor(MidnightCyanTokens.CyanAccent),
+                        textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+                        cursorBrush = SolidColor(colors.accent),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Search
@@ -183,7 +185,7 @@ fun SearchScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "No apps matching \"$query\"",
-                    color = MidnightCyanTokens.TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 16.sp
                 )
             }
@@ -240,7 +242,7 @@ private fun ResultRow(
     Column {
         Text(
             text = title,
-            color = MidnightCyanTokens.TextSecondary,
+            color = TvTheme.colors.textSecondary,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )

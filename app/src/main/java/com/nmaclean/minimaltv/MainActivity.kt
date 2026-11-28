@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2001)
         }
 
+        ThemeRepository.init(this)
+
         appLoader = AppLoader(packageManager)
         loadAppsAsync()
 
@@ -83,7 +86,8 @@ class MainActivity : ComponentActivity() {
         voiceAssistantManager.handleAssistIntent(intent)
 
         setContent {
-            TvTheme {
+            val palette by ThemeRepository.palette.collectAsState()
+            TvTheme(palette = palette) {
                 MinimalTvShell()
             }
         }
@@ -113,7 +117,7 @@ class MainActivity : ComponentActivity() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MidnightCyanTokens.BgGradientTop)
+                .background(TvTheme.colors.bgTop)
         ) {
             Box(
                 modifier = Modifier

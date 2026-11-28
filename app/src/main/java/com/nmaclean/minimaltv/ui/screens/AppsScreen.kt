@@ -44,6 +44,7 @@ import com.nmaclean.minimaltv.ui.components.metricCards
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
 import com.nmaclean.minimaltv.ui.theme.TvPillButton
+import com.nmaclean.minimaltv.ui.theme.TvTheme
 import kotlinx.coroutines.delay
 
 /**
@@ -60,6 +61,7 @@ fun AppsScreen(
     modifier: Modifier = Modifier,
     requestInitialFocus: Boolean = true
 ) {
+    val colors = TvTheme.colors
     val categories = remember(apps) { AppCatalog.availableCategories(apps.map { it.packageName }) }
     var selectedCategory by remember { mutableStateOf(AppCategory.ALL) }
     val filteredApps = remember(apps, selectedCategory) {
@@ -103,7 +105,7 @@ fun AppsScreen(
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
                     text = "🎤  $voiceStatus",
-                    color = MidnightCyanTokens.CyanAccent,
+                    color = colors.accent,
                     fontSize = 14.sp
                 )
             }
@@ -118,7 +120,7 @@ fun AppsScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = "No ${selectedCategory.label.lowercase()} apps installed.",
-                        color = MidnightCyanTokens.TextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 16.sp
                     )
                 }
@@ -158,7 +160,7 @@ fun AppsScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            dashboard.metricCards().forEach { metric ->
+            dashboard.metricCards(colors).forEach { metric ->
                 HaMetricCard(
                     title = metric.title,
                     value = metric.value,

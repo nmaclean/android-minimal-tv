@@ -31,10 +31,12 @@ import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.DashboardData
 import com.nmaclean.minimaltv.HaDetailRow
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
+import com.nmaclean.minimaltv.ui.theme.TvPalette
+import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
 
 /**
- * Slate Home Assistant metric card: header + status dot, large value, cyan/amber progress,
+ * Slate Home Assistant metric card: header + status dot, large value, accent/warning progress,
  * optional extra detail rows, and footer.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -45,12 +47,13 @@ fun HaMetricCard(
     footer: String,
     progressPercent: Int,
     modifier: Modifier = Modifier,
-    accent: Color = MidnightCyanTokens.CyanAccent,
+    accent: Color = TvTheme.colors.accent,
     compact: Boolean = false,
     focusable: Boolean = false,
     extraRows: List<HaDetailRow> = emptyList(),
     onClick: (() -> Unit)? = null
 ) {
+    val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(MidnightCyanTokens.CardCornerRadius)
 
@@ -58,7 +61,7 @@ fun HaMetricCard(
         modifier = modifier
             .focusCyanBorder(isFocused = isFocused)
             .clip(shape)
-            .background(if (isFocused) MidnightCyanTokens.CardBgElevated else MidnightCyanTokens.CardBg)
+            .background(if (isFocused) colors.surfaceElevated else colors.surface)
             .onFocusChanged { isFocused = it.isFocused }
             .then(
                 when {
@@ -69,11 +72,11 @@ fun HaMetricCard(
             )
             .padding(horizontal = 18.dp, vertical = if (compact) 12.dp else 18.dp)
     ) {
-        CardHeader(title = title, dotColor = MidnightCyanTokens.SuccessGreen)
+        CardHeader(title = title, dotColor = colors.success)
         Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
         Text(
             text = value,
-            color = MidnightCyanTokens.TextPrimary,
+            color = colors.textPrimary,
             fontSize = if (compact) 22.sp else 32.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -94,7 +97,7 @@ fun HaMetricCard(
                 ) {
                     Text(
                         text = row.label,
-                        color = MidnightCyanTokens.TextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -102,7 +105,7 @@ fun HaMetricCard(
                     )
                     Text(
                         text = row.value,
-                        color = if (row.highlight) MidnightCyanTokens.CyanAccent else MidnightCyanTokens.TextPrimary,
+                        color = if (row.highlight) colors.accent else colors.textPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
@@ -113,7 +116,7 @@ fun HaMetricCard(
         Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
         Text(
             text = if (!compact && onClick != null) "$footer • Press OK for details" else footer,
-            color = MidnightCyanTokens.TextMuted,
+            color = colors.textMuted,
             fontSize = 12.sp,
             maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis
@@ -130,6 +133,7 @@ fun HaPhonesCard(
     focusable: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
+    val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(MidnightCyanTokens.CardCornerRadius)
 
@@ -137,7 +141,7 @@ fun HaPhonesCard(
         modifier = modifier
             .focusCyanBorder(isFocused = isFocused)
             .clip(shape)
-            .background(if (isFocused) MidnightCyanTokens.CardBgElevated else MidnightCyanTokens.CardBg)
+            .background(if (isFocused) colors.surfaceElevated else colors.surface)
             .onFocusChanged { isFocused = it.isFocused }
             .then(
                 when {
@@ -149,7 +153,7 @@ fun HaPhonesCard(
             .padding(horizontal = 18.dp, vertical = if (compact) 12.dp else 18.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
     ) {
-        CardHeader(title = "PHONES", dotColor = MidnightCyanTokens.SuccessGreen)
+        CardHeader(title = "PHONES", dotColor = colors.success)
         PhoneRow("NEIL", data.neilPct, compact)
         PhoneRow("HYSLA", data.hyslaPct, compact)
         PhoneRow("FINN", data.finnPct, compact)
@@ -157,7 +161,7 @@ fun HaPhonesCard(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "Press OK for presence & details",
-                color = MidnightCyanTokens.TextMuted,
+                color = colors.textMuted,
                 fontSize = 12.sp,
                 maxLines = 1
             )
@@ -168,17 +172,18 @@ fun HaPhonesCard(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun PhoneRow(name: String, pct: Int, compact: Boolean) {
+    val colors = TvTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
             text = name,
-            color = MidnightCyanTokens.TextPrimary,
+            color = colors.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.width(if (compact) 52.dp else 64.dp)
         )
         CyanProgressBar(
             progressPercent = pct,
-            fillColor = MidnightCyanTokens.TextPrimary,
+            fillColor = colors.textPrimary,
             thickness = if (compact) 4.dp else 6.dp,
             modifier = Modifier
                 .weight(1f)
@@ -186,7 +191,7 @@ private fun PhoneRow(name: String, pct: Int, compact: Boolean) {
         )
         Text(
             text = "$pct%",
-            color = MidnightCyanTokens.TextPrimary,
+            color = colors.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
         )
@@ -196,10 +201,11 @@ private fun PhoneRow(name: String, pct: Int, compact: Boolean) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun CardHeader(title: String, dotColor: Color) {
+    val colors = TvTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
-            color = MidnightCyanTokens.TextSecondary,
+            color = colors.textSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp,
@@ -211,10 +217,10 @@ private fun CardHeader(title: String, dotColor: Color) {
 }
 
 /** Maps dashboard state onto the three metric cards (Temps keeps its legacy fixed 75% bar once data loads). */
-fun DashboardData.metricCards(): List<HaMetric> = listOf(
-    HaMetric("SOLAR & BATTERY", solarPct, solarFooter, solarProgress, MidnightCyanTokens.SolarAmber),
-    HaMetric("TEMPS & LIGHTS", tempMain, tempFooter, if (tempMain == "—" || tempMain == "...") 0 else 75, MidnightCyanTokens.CyanAccent),
-    HaMetric("KIA EV3", evPct, evFooter, evProgress, MidnightCyanTokens.CyanAccent)
+fun DashboardData.metricCards(palette: TvPalette): List<HaMetric> = listOf(
+    HaMetric("SOLAR & BATTERY", solarPct, solarFooter, solarProgress, palette.warning),
+    HaMetric("TEMPS & LIGHTS", tempMain, tempFooter, if (tempMain == "—" || tempMain == "...") 0 else 75, palette.accent),
+    HaMetric("KIA EV3", evPct, evFooter, evProgress, palette.accent)
 )
 
 data class HaMetric(

@@ -32,6 +32,7 @@ import com.nmaclean.minimaltv.ui.components.TvMediaCard
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
 import com.nmaclean.minimaltv.ui.theme.TvPillButton
+import com.nmaclean.minimaltv.ui.theme.TvTheme
 import kotlinx.coroutines.delay
 
 /**
@@ -46,6 +47,7 @@ fun InputsScreen(
     weatherText: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = TvTheme.colors
     val firstFocus = remember { FocusRequester() }
 
     LaunchedEffect(inputs.isNotEmpty()) {
@@ -67,13 +69,13 @@ fun InputsScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "TV Inputs",
-                    color = MidnightCyanTokens.TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "Select an HDMI, AV, or TV tuner input",
-                    color = MidnightCyanTokens.TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 14.sp
                 )
             }
@@ -87,7 +89,7 @@ fun InputsScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "No HDMI or TV inputs reported on this device.",
-                        color = MidnightCyanTokens.TextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 16.sp
                     )
                     Spacer(modifier = Modifier.height(16.dp))

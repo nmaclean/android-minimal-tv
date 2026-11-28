@@ -17,6 +17,8 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.ui.graphics.toArgb
+import com.nmaclean.minimaltv.ui.theme.TvPalette
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -24,7 +26,10 @@ import java.util.concurrent.Executors
  * D-pad-navigable Android TV dialog for checking, downloading, installing,
  * and rolling back GitHub Releases APKs (ported from android-tvheadend-tif).
  */
-class UpdatePromptDialog(private val context: Context) {
+class UpdatePromptDialog(
+    private val context: Context,
+    private val palette: TvPalette = ThemeRepository.currentPalette()
+) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -40,7 +45,7 @@ class UpdatePromptDialog(private val context: Context) {
         val pad = (24 * density).toInt()
 
         messageView = TextView(context).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(palette.textPrimary.toArgb())
             textSize = 15f
             text = "Checking GitHub Releases for updates (installed v${BuildConfig.VERSION_NAME})..."
         }
@@ -84,8 +89,8 @@ class UpdatePromptDialog(private val context: Context) {
 
         alertDialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             cornerRadius = 16f * density
-            setColor(Color.parseColor("#131E33"))
-            setStroke((1.5f * density).toInt(), Color.parseColor("#24324D"))
+            setColor(palette.modalBg.toArgb())
+            setStroke((1.5f * density).toInt(), palette.divider.toArgb())
         })
 
         alertDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let { applyTvFocusStyle(it) }
@@ -367,13 +372,13 @@ class UpdatePromptDialog(private val context: Context) {
 
         val focusedBg = GradientDrawable().apply {
             cornerRadius = radius
-            setColor(Color.parseColor("#00E5FF"))
+            setColor(palette.accent.toArgb())
             setStroke((2 * density).toInt(), Color.WHITE)
         }
         val defaultBg = GradientDrawable().apply {
             cornerRadius = radius
-            setColor(Color.parseColor("#162238"))
-            setStroke((1.5f * density).toInt(), Color.parseColor("#24324D"))
+            setColor(palette.surface.toArgb())
+            setStroke((1.5f * density).toInt(), palette.divider.toArgb())
         }
         val states = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), focusedBg)
@@ -387,9 +392,9 @@ class UpdatePromptDialog(private val context: Context) {
                 intArrayOf()
             ),
             intArrayOf(
-                Color.parseColor("#060A12"),
-                Color.parseColor("#060A12"),
-                Color.parseColor("#F3F6FC")
+                palette.onAccent.toArgb(),
+                palette.onAccent.toArgb(),
+                palette.textPrimary.toArgb()
             )
         )
         button.backgroundTintList = null

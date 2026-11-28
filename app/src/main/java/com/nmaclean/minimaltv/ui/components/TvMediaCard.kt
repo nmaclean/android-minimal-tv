@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
+import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
 
 /**
@@ -51,6 +52,7 @@ fun TvMediaCard(
     topRightBadge: String? = null,
     progressPercent: Int = 0
 ) {
+    val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -60,7 +62,7 @@ fun TvMediaCard(
                 .aspectRatio(16f / 9f)
                 .focusCyanBorder(isFocused = isFocused)
                 .clip(RoundedCornerShape(MidnightCyanTokens.CardCornerRadius))
-                .background(if (isFocused) MidnightCyanTokens.CardBgElevated else MidnightCyanTokens.CardBg)
+                .background(if (isFocused) colors.surfaceElevated else colors.surface)
                 .onFocusChanged { isFocused = it.isFocused }
                 .clickable(onClick = onClick)
         ) {
@@ -77,12 +79,12 @@ fun TvMediaCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MidnightCyanTokens.CardBg),
+                        .background(colors.surface),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = fallbackLabel,
-                        color = MidnightCyanTokens.TextPrimary.copy(alpha = 0.85f),
+                        color = colors.textPrimary.copy(alpha = 0.85f),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
@@ -95,7 +97,7 @@ fun TvMediaCard(
             if (showLiveBadge) {
                 CardBadge(
                     text = "LIVE",
-                    background = MidnightCyanTokens.LiveBadgeRed,
+                    background = colors.liveBadge,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }
@@ -103,7 +105,7 @@ fun TvMediaCard(
             if (!topRightBadge.isNullOrBlank()) {
                 CardBadge(
                     text = topRightBadge,
-                    background = MidnightCyanTokens.BadgeBg,
+                    background = colors.badgeBg,
                     modifier = Modifier.align(Alignment.TopEnd)
                 )
             }
@@ -129,7 +131,7 @@ fun TvMediaCard(
 
         Text(
             text = title,
-            color = if (isFocused) MidnightCyanTokens.TextPrimary else MidnightCyanTokens.TextPrimary.copy(alpha = 0.9f),
+            color = if (isFocused) colors.textPrimary else colors.textPrimary.copy(alpha = 0.9f),
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -137,7 +139,7 @@ fun TvMediaCard(
         )
         Text(
             text = subtitle,
-            color = MidnightCyanTokens.TextSecondary,
+            color = colors.textSecondary,
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -170,7 +172,7 @@ private fun CardBadge(text: String, background: Color, modifier: Modifier = Modi
 fun CyanProgressBar(
     progressPercent: Int,
     modifier: Modifier = Modifier,
-    fillColor: Color = MidnightCyanTokens.CyanAccent,
+    fillColor: Color = TvTheme.colors.accent,
     trackColor: Color = Color.White.copy(alpha = 0.18f),
     thickness: androidx.compose.ui.unit.Dp = 3.dp
 ) {
