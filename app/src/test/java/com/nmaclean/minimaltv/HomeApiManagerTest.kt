@@ -62,7 +62,7 @@ class HomeApiManagerTest {
         assertTrue(data.tempFooter.contains("Lights 1 On"))
         assertEquals("74%", data.evPct)
         assertEquals(74, data.evProgress)
-        assertTrue(data.evFooter.contains("310 km"))
+        assertTrue(data.evFooter.contains("310 mi"))
         assertTrue(data.evFooter.contains("Charging"))
         assertEquals("2 Rings", data.doorbellMain)
         assertEquals("⛅ 15°C", data.weatherText)

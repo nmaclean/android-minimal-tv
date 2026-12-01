@@ -345,7 +345,7 @@ class HomeApiManager(
             val ev = root.optJSONObject("ev") ?: JSONObject()
             val evSoc = ev.optInt("socPct", 0).coerceIn(0, 100)
             val evPct = if (ev.has("socPct")) "$evSoc%" else "—"
-            val rangeKm = ev.optInt("rangeKm", 0)
+            val rangeMiles = ev.optInt("rangeKm", 0)
             val pluggedIn = ev.optBoolean("pluggedIn", false)
             val charging = ev.optBoolean("charging", false)
             val chargeStatus = when {
@@ -353,13 +353,13 @@ class HomeApiManager(
                 pluggedIn -> "Plugged In"
                 else -> "Unplugged"
             }
-            val evFooter = "Range $rangeKm km • $chargeStatus"
+            val evFooter = "Range $rangeMiles mi • $chargeStatus"
             val evRows = buildList {
                 ev.optString("model", "").takeIf { it.isNotBlank() }?.let {
                     add(HomeDetailRow("Vehicle", it))
                 }
                 add(HomeDetailRow("Battery", evPct, highlight = true))
-                add(HomeDetailRow("Estimated Range", "$rangeKm km"))
+                add(HomeDetailRow("Estimated Range", "$rangeMiles mi"))
                 add(HomeDetailRow("Charging Status", chargeStatus, highlight = charging))
                 if (ev.has("chargeLimitPct")) {
                     add(HomeDetailRow("Charge Limit", "${ev.optInt("chargeLimitPct")}%"))
