@@ -9,14 +9,15 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.compose.ui.graphics.toArgb
 import com.nmaclean.minimaltv.ui.theme.TvPalette
 import java.io.File
@@ -86,12 +87,7 @@ class UpdatePromptDialog(
 
         dialog = alertDialog
         alertDialog.show()
-
-        alertDialog.window?.setBackgroundDrawable(GradientDrawable().apply {
-            cornerRadius = 16f * density
-            setColor(palette.modalBg.toArgb())
-            setStroke((1.5f * density).toInt(), palette.divider.toArgb())
-        })
+        styleDialogWindow(alertDialog)
 
         alertDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let { applyTvFocusStyle(it) }
         alertDialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let { applyTvFocusStyle(it) }
@@ -207,7 +203,7 @@ class UpdatePromptDialog(
                         if (tags.isEmpty()) rel.tagName else "${rel.tagName} (${tags.joinToString(", ")})"
                     }.toTypedArray()
 
-                    AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    val selectorDialog = AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                         .setTitle("Select App Version")
                         .setItems(labels) { _, which ->
                             showAvailable(releases[which])
@@ -215,7 +211,10 @@ class UpdatePromptDialog(
                         .setNegativeButton("Back") { _, _ ->
                             startUpdateCheck()
                         }
-                        .show()
+                        .create()
+                    selectorDialog.show()
+                    styleDialogWindow(selectorDialog)
+                    selectorDialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let { applyTvFocusStyle(it) }
                 }.onFailure { err ->
                     showError(err.message ?: "Failed to load release list")
                 }
@@ -224,7 +223,7 @@ class UpdatePromptDialog(
     }
 
     private fun confirmDowngrade(release: GitHubReleaseInfo) {
-        AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val downgradeDialog = AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Uninstall Newer Version & Downgrade?")
             .setMessage(
                 "Android requires uninstalling the newer version (v${BuildConfig.VERSION_NAME}) before installing ${release.tagName}.\n\n" +
@@ -234,7 +233,11 @@ class UpdatePromptDialog(
                 startDownloadToDownloadsAndUninstall(release)
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create()
+        downgradeDialog.show()
+        styleDialogWindow(downgradeDialog)
+        downgradeDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let { applyTvFocusStyle(it) }
+        downgradeDialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let { applyTvFocusStyle(it) }
     }
 
     private fun startDownloadToDownloadsAndUninstall(release: GitHubReleaseInfo) {
@@ -307,10 +310,19 @@ class UpdatePromptDialog(
                 }
                 mainHandler.post {
                     if (cancelled || !d.isShowing) return@post
-                    if (GitHubUpdater.installApk(context, apkFile)) {
-                        showInstallingPrompt(release, apkFile)
-                    } else {
-                        showReadyToInstall(release, apkFile)
+                    messageView.text = "Installing ${release.tagName}..."
+                    progressBar.isIndeterminate = true
+                    progressBar.visibility = View.VISIBLE
+                    ioExecutor.execute {
+                        val started = GitHubUpdater.installApk(context, apkFile)
+                        mainHandler.post {
+                            if (cancelled || !d.isShowing) return@post
+                            if (started) {
+                                d.dismiss()
+                            } else {
+                                showReadyToInstall(release, apkFile)
+                            }
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -320,28 +332,6 @@ class UpdatePromptDialog(
                     }
                 }
             }
-        }
-    }
-
-    private fun showInstallingPrompt(release: GitHubReleaseInfo, apkFile: File) {
-        val d = dialog ?: return
-        if (!d.isShowing) return
-        progressBar.visibility = View.GONE
-        d.setTitle("Installing ${release.tagName}")
-        messageView.text = "Launching Android package installer…\nConfirm Install on the system prompt to finish updating."
-        Toast.makeText(context, "Installing ${release.tagName}…", Toast.LENGTH_LONG).show()
-        d.getButton(AlertDialog.BUTTON_NEUTRAL)?.visibility = View.GONE
-        d.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-            text = "Retry Install"
-            visibility = View.VISIBLE
-            setOnClickListener {
-                GitHubUpdater.installApk(context, apkFile)
-            }
-        }
-        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
-            text = "Close"
-            visibility = View.VISIBLE
-            requestFocus()
         }
     }
 
@@ -355,11 +345,38 @@ class UpdatePromptDialog(
             text = "Install Now"
             visibility = View.VISIBLE
             setOnClickListener {
-                if (GitHubUpdater.installApk(context, apkFile)) {
-                    d.dismiss()
+                messageView.text = "Installing ${release.tagName}..."
+                progressBar.isIndeterminate = true
+                progressBar.visibility = View.VISIBLE
+                ioExecutor.execute {
+                    val started = GitHubUpdater.installApk(context, apkFile)
+                    mainHandler.post {
+                        if (!cancelled && d.isShowing && started) {
+                            d.dismiss()
+                        }
+                    }
                 }
             }
             requestFocus()
+        }
+    }
+
+    private fun styleDialogWindow(alertDialog: AlertDialog) {
+        val density = context.resources.displayMetrics.density
+        val widthPx = minOf(
+            (context.resources.displayMetrics.widthPixels * 0.68f).toInt(),
+            (680f * density).toInt()
+        )
+        alertDialog.window?.apply {
+            setBackgroundDrawable(
+                GradientDrawable().apply {
+                    cornerRadius = 16f * density
+                    setColor(palette.modalBg.toArgb())
+                    setStroke((1.5f * density).toInt(), palette.divider.toArgb())
+                }
+            )
+            setLayout(widthPx, WindowManager.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.CENTER)
         }
     }
 
