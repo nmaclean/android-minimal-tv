@@ -49,6 +49,7 @@ import com.nmaclean.minimaltv.DashboardData
 import com.nmaclean.minimaltv.HomeClimateItem
 import com.nmaclean.minimaltv.HomeDetailRow
 import com.nmaclean.minimaltv.HomeEvState
+import com.nmaclean.minimaltv.EnergySavingsData
 import com.nmaclean.minimaltv.HomeHistoryData
 import com.nmaclean.minimaltv.HomeLightItem
 import com.nmaclean.minimaltv.MediaPlaybackSession
@@ -90,6 +91,9 @@ fun SmartHomeScreen(
     onToggleEvPreheat: (Boolean) -> Unit = {},
     onLoadHistory: (hours: Int, onResult: (Result<HomeHistoryData>) -> Unit) -> Unit = { _, cb ->
         cb(Result.failure(IllegalStateException("History unavailable")))
+    },
+    onLoadSavings: (onResult: (Result<EnergySavingsData>) -> Unit) -> Unit = { cb ->
+        cb(Result.failure(IllegalStateException("Savings unavailable")))
     },
     onLoadWatching: (onResult: (Result<WatchingData>) -> Unit) -> Unit = { cb ->
         cb(Result.failure(IllegalStateException("Watching unavailable")))
@@ -250,6 +254,7 @@ fun SmartHomeScreen(
         if (showTrends) {
             SmartHomeTrendsDialog(
                 onLoadHistory = onLoadHistory,
+                onLoadSavings = onLoadSavings,
                 onDismiss = { showTrends = false }
             )
         }
@@ -723,15 +728,29 @@ private fun DetailKeyValueRow(row: HomeDetailRow) {
 @Composable
 private fun SmartHomeTrendsDialog(
     onLoadHistory: (hours: Int, onResult: (Result<HomeHistoryData>) -> Unit) -> Unit,
+    onLoadSavings: (onResult: (Result<EnergySavingsData>) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = TvTheme.colors
     var hours by remember { mutableStateOf(24) }
-    var category by remember { mutableStateOf(TrendCategory.ENERGY) }
+    var category by remember { mutableStateOf(TrendCategory.SAVINGS) }
     var history by remember { mutableStateOf<HomeHistoryData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var savings by remember { mutableStateOf<EnergySavingsData?>(null) }
+    var isLoadingSavings by remember { mutableStateOf(true) }
+    var savingsError by remember { mutableStateOf<String?>(null) }
     val closeFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        isLoadingSavings = true
+        savingsError = null
+        onLoadSavings { res ->
+            isLoadingSavings = false
+            res.onSuccess { savings = it }
+                .onFailure { savingsError = it.localizedMessage ?: "Failed to load savings" }
+        }
+    }
 
     LaunchedEffect(hours) {
         isLoading = true
@@ -820,7 +839,14 @@ private fun SmartHomeTrendsDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 val data = history
-                when {
+                if (category == TrendCategory.SAVINGS) {
+                    SavingsTrendsView(
+                        savings = savings,
+                        isLoading = isLoadingSavings,
+                        errorMsg = savingsError,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                } else when {
                     isLoading && data == null -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Text(text = "Loading ${hours}h history…", color = colors.textSecondary, fontSize = 16.sp)
@@ -875,6 +901,7 @@ private fun SmartHomeTrendsDialog(
                             }
                         } else {
                             val list = when (category) {
+                                TrendCategory.SAVINGS -> emptyList()
                                 TrendCategory.ENERGY -> data.energySeries
                                 TrendCategory.TEMPS -> data.tempSeries
                                 TrendCategory.LIGHTS -> data.lightSeries
@@ -894,6 +921,7 @@ private fun SmartHomeTrendsDialog(
                                 ) {
                                     items(list, key = { it.entityId }) { series ->
                                         val strokeColor = when (category) {
+                                            TrendCategory.SAVINGS -> colors.success
                                             TrendCategory.ENERGY -> if (series.entityId.contains("pv")) colors.warning else colors.accent
                                             TrendCategory.TEMPS -> colors.accent
                                             TrendCategory.LIGHTS -> colors.success
@@ -912,6 +940,162 @@ private fun SmartHomeTrendsDialog(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SavingsTrendsView(
+    savings: EnergySavingsData?,
+    isLoading: Boolean,
+    errorMsg: String?,
+    modifier: Modifier = Modifier
+) {
+    val colors = TvTheme.colors
+    when {
+        isLoading && savings == null -> {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Text(text = "Loading energy, solar & EV savings…", color = colors.textSecondary, fontSize = 16.sp)
+            }
+        }
+        errorMsg != null && savings == null -> {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Text(text = errorMsg, color = colors.error, fontSize = 16.sp)
+            }
+        }
+        savings != null -> {
+            val locale = java.util.Locale.UK
+            Column(
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface)
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${savings.year} Energy, Solar & EV Savings",
+                            color = colors.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = String.format(
+                                locale,
+                                "Grid: %.0f kWh @ %.2fp (£%.2f) vs Baseline %.0f kWh @ %.2fp (£%.2f)",
+                                savings.fromGridKwh,
+                                savings.activeOffPeakRateGbp * 100.0,
+                                savings.actualGridCostGbp,
+                                savings.consumptionKwh,
+                                savings.benchmarkRateGbp * 100.0,
+                                savings.baselineStandardCostGbp
+                            ),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text(
+                        text = String.format(locale, "£%.2f", savings.combinedTotalSavingGbp),
+                        color = colors.success,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    SavingsCard(
+                        title = "Electricity Saving",
+                        value = String.format(locale, "£%.2f", savings.electricitySavingGbp),
+                        subtitle = String.format(
+                            locale,
+                            "Battery Arbitrage £%.2f • Solar £%.2f",
+                            savings.arbitrageSavingGbp,
+                            savings.solarSavingGbp
+                        ),
+                        accentColor = colors.accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SavingsCard(
+                        title = "EV Petrol Saving",
+                        value = String.format(locale, "£%.2f", savings.evPetrolSavingGbp),
+                        subtitle = String.format(
+                            locale,
+                            "%.0f mi • %.2f mi/kWh • %.2fp/mi",
+                            savings.evOdometerMi,
+                            savings.evEfficiencyMiPerKwh,
+                            savings.evCostPerMilePence
+                        ),
+                        accentColor = colors.success,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SavingsCard(
+                        title = "Energy Mix (YTD)",
+                        value = String.format(locale, "%.0f kWh", savings.consumptionKwh),
+                        subtitle = String.format(
+                            locale,
+                            "Solar %.0f • Grid %.0f • EV %.0f kWh",
+                            savings.solarKwh,
+                            savings.fromGridKwh,
+                            savings.evChargingKwh
+                        ),
+                        accentColor = colors.warning,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SavingsCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    accentColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = TvTheme.colors
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .focusCyanBorder(isFocused = focused, cornerRadius = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (focused) colors.surfaceElevated else colors.surface)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .padding(16.dp)
+    ) {
+        Text(
+            text = title,
+            color = colors.textSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = value,
+            color = accentColor,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            color = colors.textSecondary,
+            fontSize = 12.sp
+        )
     }
 }
 

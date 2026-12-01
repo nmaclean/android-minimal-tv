@@ -159,6 +159,44 @@ class HomeApiManager(
         }.start()
     }
 
+    fun fetchEnergySavings(
+        year: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),
+        onResult: (Result<EnergySavingsData>) -> Unit
+    ) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(Result.failure(IllegalStateException("Home API is not configured"))) }
+            return
+        }
+        val baseUrl = preferences.getUrl()
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val result = try {
+                val url = URL("$baseUrl/api/energy/savings?year=$year")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                }
+                val code = conn.responseCode
+                if (code == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    Result.success(parseEnergySavings(JSONObject(body)))
+                } else {
+                    Result.failure(IllegalStateException("HTTP $code"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(result) }
+        }.start()
+    }
+
     fun sendCommand(
         entityId: String,
         domain: String,
@@ -607,6 +645,7 @@ class HomeApiManager(
                     category = category
                 )
                 when (category) {
+                    TrendCategory.SAVINGS -> Unit
                     TrendCategory.ENERGY -> energySeries.add(item)
                     TrendCategory.TEMPS -> tempSeries.add(item)
                     TrendCategory.LIGHTS -> lightSeries.add(item)
@@ -637,6 +676,32 @@ class HomeApiManager(
                 tempSeries = tempSeries.sortedBy { it.label },
                 lightSeries = lightSeries.sortedBy { it.label },
                 cameraEvents = cameraEvents
+            )
+        }
+
+        internal fun parseEnergySavings(root: JSONObject): EnergySavingsData {
+            val tariff = root.optJSONObject("tariffSource") ?: JSONObject()
+            val ytd = root.optJSONObject("ytd") ?: JSONObject()
+            val fallbackYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            return EnergySavingsData(
+                year = root.optInt("year", fallbackYear),
+                activeOffPeakRateGbp = tariff.optDouble("activeOffPeakRateGbp", 0.0),
+                benchmarkRateGbp = tariff.optDouble("benchmarkRateGbp", 0.0),
+                consumptionKwh = ytd.optDouble("consumptionKwh", 0.0),
+                fromGridKwh = ytd.optDouble("fromGridKwh", 0.0),
+                toGridKwh = ytd.optDouble("toGridKwh", 0.0),
+                solarKwh = ytd.optDouble("solarKwh", 0.0),
+                evChargingKwh = ytd.optDouble("evChargingKwh", 0.0),
+                actualGridCostGbp = ytd.optDouble("actualGridCostGbp", 0.0),
+                baselineStandardCostGbp = ytd.optDouble("baselineStandardCostGbp", 0.0),
+                electricitySavingGbp = ytd.optDouble("electricitySavingGbp", 0.0),
+                arbitrageSavingGbp = ytd.optDouble("arbitrageSavingGbp", 0.0),
+                solarSavingGbp = ytd.optDouble("solarSavingGbp", 0.0),
+                evOdometerMi = ytd.optDouble("evOdometerMi", 0.0),
+                evEfficiencyMiPerKwh = ytd.optDouble("evEfficiencyMiPerKwh", 0.0),
+                evCostPerMilePence = ytd.optDouble("evCostPerMilePence", 0.0),
+                evPetrolSavingGbp = ytd.optDouble("evPetrolSavingGbp", 0.0),
+                combinedTotalSavingGbp = ytd.optDouble("combinedTotalSavingGbp", 0.0)
             )
         }
 
