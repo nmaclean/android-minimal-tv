@@ -736,6 +736,7 @@ private fun SmartHomeTrendsDialog(
     LaunchedEffect(hours) {
         isLoading = true
         errorMsg = null
+        history = null
         onLoadHistory(hours) { res ->
             isLoading = false
             res.onSuccess { history = it }
@@ -847,6 +848,31 @@ private fun SmartHomeTrendsDialog(
                                     }
                                 }
                             }
+                        } else if (category == TrendCategory.LIGHTS) {
+                            if (data.lightSeries.isEmpty()) {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(text = "No lights history in last ${hours}h", color = colors.textSecondary, fontSize = 16.sp)
+                                }
+                            } else {
+                                val lightUsages = remember(data.lightSeries, data.hours) {
+                                    data.lightSeries
+                                        .map { it to computeLightHoursOn(it, data.hours) }
+                                        .sortedByDescending { it.second }
+                                }
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(4.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    items(lightUsages, key = { it.first.entityId }) { (series, hrsOn) ->
+                                        LightUsageRow(
+                                            label = series.label,
+                                            hoursOn = hrsOn,
+                                            windowHours = data.hours
+                                        )
+                                    }
+                                }
+                            }
                         } else {
                             val list = when (category) {
                                 TrendCategory.ENERGY -> data.energySeries
@@ -915,7 +941,7 @@ private fun CameraEventRow(event: CameraMotionEvent) {
             )
             if (event.lastAt.isNotBlank()) {
                 Text(
-                    text = "Last motion: ${event.lastAt}",
+                    text = "Last motion: ${formatMotionTimestamp(event.lastAt)}",
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
@@ -935,6 +961,112 @@ private fun CameraEventRow(event: CameraMotionEvent) {
             )
         }
     }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun LightUsageRow(
+    label: String,
+    hoursOn: Double,
+    windowHours: Int
+) {
+    val colors = TvTheme.colors
+    var focused by remember { mutableStateOf(false) }
+    val fraction = if (windowHours > 0) (hoursOn / windowHours).toFloat().coerceIn(0f, 1f) else 0f
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusCyanBorder(isFocused = focused, cornerRadius = 10.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) colors.surfaceElevated else colors.surface)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = String.format(java.util.Locale.US, "%.1fh", hoursOn),
+                color = colors.warning,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(colors.bgBottom)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(colors.warning)
+            )
+        }
+    }
+}
+
+private fun computeLightHoursOn(series: com.nmaclean.minimaltv.HistorySeries, windowHours: Int): Double {
+    val pts = series.points
+    val nowMs = System.currentTimeMillis()
+    var ms = 0L
+    for (i in pts.indices) {
+        if (pts[i].v >= 0.5) {
+            val t1 = parseIsoMillis(pts[i].t) ?: continue
+            val t2 = if (i + 1 < pts.size) (parseIsoMillis(pts[i + 1].t) ?: nowMs) else nowMs
+            if (t2 > t1) ms += (t2 - t1)
+        }
+    }
+    return (ms / 3_600_000.0).coerceAtMost(windowHours.toDouble())
+}
+
+private fun parseIsoMillis(iso: String): Long? {
+    val trimmed = iso.trim()
+    if (trimmed.isEmpty()) return null
+    val normalized = trimmed.replace(Regex("(\\.\\d{3})\\d+"), "$1")
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'"
+    )
+    for (pattern in patterns) {
+        try {
+            val sdf = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            val date = sdf.parse(normalized)
+            if (date != null) return date.time
+        } catch (_: Exception) {
+        }
+    }
+    return null
+}
+
+private fun formatMotionTimestamp(iso: String): String {
+    val millis = parseIsoMillis(iso) ?: return iso
+    val cal = java.util.Calendar.getInstance()
+    val todayYear = cal.get(java.util.Calendar.YEAR)
+    val todayDay = cal.get(java.util.Calendar.DAY_OF_YEAR)
+    cal.timeInMillis = millis
+    val isToday = cal.get(java.util.Calendar.YEAR) == todayYear &&
+        cal.get(java.util.Calendar.DAY_OF_YEAR) == todayDay
+    val pattern = if (isToday) "HH:mm" else "MMM d, HH:mm"
+    return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(millis))
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
