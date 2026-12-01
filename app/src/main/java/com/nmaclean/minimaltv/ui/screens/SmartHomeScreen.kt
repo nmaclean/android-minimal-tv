@@ -46,10 +46,15 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.CameraMotionEvent
 import com.nmaclean.minimaltv.DashboardData
+import com.nmaclean.minimaltv.HomeClimateItem
 import com.nmaclean.minimaltv.HomeDetailRow
+import com.nmaclean.minimaltv.HomeEvState
 import com.nmaclean.minimaltv.HomeHistoryData
 import com.nmaclean.minimaltv.HomeLightItem
+import com.nmaclean.minimaltv.MediaPlaybackSession
 import com.nmaclean.minimaltv.TrendCategory
+import com.nmaclean.minimaltv.TvStreamSession
+import com.nmaclean.minimaltv.WatchingData
 import com.nmaclean.minimaltv.ui.components.HaMetricCard
 import com.nmaclean.minimaltv.ui.components.TrendChartCard
 import com.nmaclean.minimaltv.ui.components.metricCards
@@ -58,6 +63,8 @@ import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
 import com.nmaclean.minimaltv.ui.theme.TvPillButton
 import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 private enum class SmartHomeDetailKind(val title: String) {
     SOLAR("Solar & Battery Details"),
@@ -76,18 +83,30 @@ fun SmartHomeScreen(
     dashboard: DashboardData,
     homeApiConfigured: Boolean,
     onToggleLight: (HomeLightItem) -> Unit = {},
+    onSetLightBrightness: (HomeLightItem, Int) -> Unit = { _, _ -> },
+    onSetClimateTemp: (String, Double) -> Unit = { _, _ -> },
+    onToggleEvCharging: (Boolean) -> Unit = {},
+    onSetEvChargeLimit: (Int) -> Unit = {},
+    onToggleEvPreheat: (Boolean) -> Unit = {},
     onLoadHistory: (hours: Int, onResult: (Result<HomeHistoryData>) -> Unit) -> Unit = { _, cb ->
         cb(Result.failure(IllegalStateException("History unavailable")))
+    },
+    onLoadWatching: (onResult: (Result<WatchingData>) -> Unit) -> Unit = { cb ->
+        cb(Result.failure(IllegalStateException("Watching unavailable")))
     },
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
     var activeDetail by remember { mutableStateOf<SmartHomeDetailKind?>(null) }
     var showTrends by remember { mutableStateOf(false) }
+    var showWatching by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = activeDetail != null || showTrends) {
-        if (activeDetail != null) activeDetail = null
-        else if (showTrends) showTrends = false
+    BackHandler(enabled = activeDetail != null || showTrends || showWatching) {
+        when {
+            activeDetail != null -> activeDetail = null
+            showTrends -> showTrends = false
+            showWatching -> showWatching = false
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -114,6 +133,12 @@ fun SmartHomeScreen(
                     )
                 }
                 if (homeApiConfigured) {
+                    TvPillButton(
+                        label = "👁 Watching",
+                        selected = false,
+                        onClick = { showWatching = true }
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
                     TvPillButton(
                         label = "📈 Trends",
                         selected = false,
@@ -213,6 +238,11 @@ fun SmartHomeScreen(
                 kind = kind,
                 dashboard = dashboard,
                 onToggleLight = onToggleLight,
+                onSetLightBrightness = onSetLightBrightness,
+                onSetClimateTemp = onSetClimateTemp,
+                onToggleEvCharging = onToggleEvCharging,
+                onSetEvChargeLimit = onSetEvChargeLimit,
+                onToggleEvPreheat = onToggleEvPreheat,
                 onDismiss = { activeDetail = null }
             )
         }
@@ -221,6 +251,13 @@ fun SmartHomeScreen(
             SmartHomeTrendsDialog(
                 onLoadHistory = onLoadHistory,
                 onDismiss = { showTrends = false }
+            )
+        }
+
+        if (showWatching) {
+            SmartHomeWatchingDialog(
+                onLoadWatching = onLoadWatching,
+                onDismiss = { showWatching = false }
             )
         }
     }
@@ -232,6 +269,11 @@ private fun SmartHomeDetailModal(
     kind: SmartHomeDetailKind,
     dashboard: DashboardData,
     onToggleLight: (HomeLightItem) -> Unit,
+    onSetLightBrightness: (HomeLightItem, Int) -> Unit,
+    onSetClimateTemp: (String, Double) -> Unit,
+    onToggleEvCharging: (Boolean) -> Unit,
+    onSetEvChargeLimit: (Int) -> Unit,
+    onToggleEvPreheat: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = TvTheme.colors
@@ -242,11 +284,13 @@ private fun SmartHomeDetailModal(
 
     val rows = when (kind) {
         SmartHomeDetailKind.SOLAR -> dashboard.details.solarRows
-        SmartHomeDetailKind.CLIMATE_LIGHTS -> dashboard.details.climateRows
+        SmartHomeDetailKind.CLIMATE_LIGHTS -> if (dashboard.details.climates.isEmpty()) dashboard.details.climateRows else emptyList()
         SmartHomeDetailKind.EV -> dashboard.details.evRows
         SmartHomeDetailKind.DOORBELL -> dashboard.details.doorbellRows
     }
     val lights = if (kind == SmartHomeDetailKind.CLIMATE_LIGHTS) dashboard.details.lights else emptyList()
+    val climates = if (kind == SmartHomeDetailKind.CLIMATE_LIGHTS) dashboard.details.climates else emptyList()
+    val evState = if (kind == SmartHomeDetailKind.EV) dashboard.details.ev else null
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -293,10 +337,40 @@ private fun SmartHomeDetailModal(
                     contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp, start = 4.dp, end = 4.dp),
                     modifier = Modifier.weight(1f)
                 ) {
+                    if (evState != null) {
+                        item {
+                            Text(
+                                text = "EV CONTROLS",
+                                color = colors.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+                        item {
+                            EvControlSection(
+                                ev = evState,
+                                onToggleCharging = onToggleEvCharging,
+                                onSetChargeLimit = onSetEvChargeLimit,
+                                onTogglePreheat = onToggleEvPreheat
+                            )
+                        }
+                        item {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "VEHICLE STATUS",
+                                color = colors.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+                    }
+
                     if (lights.isNotEmpty()) {
                         item {
                             Text(
-                                text = "LIGHTS & PLUGS (PRESS OK TO TOGGLE)",
+                                text = "LIGHTS & PLUGS (OK TO TOGGLE • DIM PRESETS)",
                                 color = colors.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -304,7 +378,11 @@ private fun SmartHomeDetailModal(
                             )
                         }
                         items(lights, key = { it.entityId }) { light ->
-                            LightControlRow(light = light, onToggle = { onToggleLight(light) })
+                            LightControlRow(
+                                light = light,
+                                onToggle = { onToggleLight(light) },
+                                onSetBrightness = { pct -> onSetLightBrightness(light, pct) }
+                            )
                         }
                         item {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -314,6 +392,15 @@ private fun SmartHomeDetailModal(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
+                            )
+                        }
+                    }
+
+                    if (climates.isNotEmpty()) {
+                        items(climates, key = { it.entityId }) { zone ->
+                            ClimateControlRow(
+                                zone = zone,
+                                onSetTemp = { nextTemp -> onSetClimateTemp(zone.entityId, nextTemp) }
                             )
                         }
                     }
@@ -329,7 +416,11 @@ private fun SmartHomeDetailModal(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun LightControlRow(light: HomeLightItem, onToggle: () -> Unit) {
+private fun LightControlRow(
+    light: HomeLightItem,
+    onToggle: () -> Unit,
+    onSetBrightness: (Int) -> Unit
+) {
     val colors = TvTheme.colors
     var focused by remember { mutableStateOf(false) }
     Row(
@@ -338,44 +429,259 @@ private fun LightControlRow(light: HomeLightItem, onToggle: () -> Unit) {
             .focusCyanBorder(isFocused = focused, cornerRadius = 10.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (focused) colors.surfaceElevated else colors.surface)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(enabled = light.available, onClick = onToggle)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .onFocusChanged { focused = it.isFocused }
+                .clickable(enabled = light.available, onClick = onToggle)
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = light.name,
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (light.room.isNotBlank()) {
+                    Text(
+                        text = light.room,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            val badgeText = when {
+                !light.available -> "OFFLINE"
+                light.isOn && light.brightnessPct != null -> "ON • ${light.brightnessPct}%"
+                light.isOn -> "ON"
+                else -> "OFF"
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (light.isOn && light.available) colors.accent else colors.bgBottom)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    color = if (light.isOn && light.available) colors.onAccent else colors.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        if (light.supportsDimming && light.available) {
+            listOf(25, 50, 100).forEach { pct ->
+                val isSelected = light.isOn && light.brightnessPct != null && kotlin.math.abs(light.brightnessPct - pct) <= 8
+                TvPillButton(
+                    label = "$pct%",
+                    selected = isSelected,
+                    onClick = { onSetBrightness(pct) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ClimateControlRow(
+    zone: HomeClimateItem,
+    onSetTemp: (Double) -> Unit
+) {
+    val colors = TvTheme.colors
+    var pendingTarget by remember(zone.entityId, zone.targetTempC) {
+        mutableStateOf(zone.targetTempC)
+    }
+    val curText = zone.currentTempC?.let {
+        String.format(Locale.US, "%.1f", it).removeSuffix(".0") + "°C"
+    } ?: "—"
+    val targetVal = pendingTarget
+    val targetText = targetVal?.let {
+        String.format(Locale.US, "%.1f", it).removeSuffix(".0") + "°C"
+    } ?: "—"
+    val modeText = zone.mode.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surface)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = light.name,
+                text = zone.name,
                 color = colors.textPrimary,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.SemiBold
             )
-            if (light.room.isNotBlank()) {
+            val sub = listOfNotNull(
+                "Now $curText",
+                if (zone.isControllable) "Target $targetText" else null,
+                modeText
+            ).joinToString(" • ")
+            Text(
+                text = sub,
+                color = colors.textSecondary,
+                fontSize = 12.sp
+            )
+        }
+        if (zone.isControllable && targetVal != null) {
+            TvPillButton(
+                label = "−0.5°",
+                selected = false,
+                onClick = {
+                    val next = (targetVal - 0.5).coerceIn(10.0, 28.0)
+                    pendingTarget = next
+                    onSetTemp(next)
+                }
+            )
+            TvPillButton(
+                label = "+0.5°",
+                selected = false,
+                onClick = {
+                    val next = (targetVal + 0.5).coerceIn(10.0, 28.0)
+                    pendingTarget = next
+                    onSetTemp(next)
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun EvControlSection(
+    ev: HomeEvState,
+    onToggleCharging: (Boolean) -> Unit,
+    onSetChargeLimit: (Int) -> Unit,
+    onTogglePreheat: (Boolean) -> Unit
+) {
+    val colors = TvTheme.colors
+    var pendingLimit by remember(ev.chargeLimitPct) { mutableStateOf(ev.chargeLimitPct) }
+    var pendingCharging by remember(ev.charging) { mutableStateOf(ev.charging) }
+    var pendingPreheat by remember(ev.preheatOn) { mutableStateOf(ev.preheatOn) }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surface)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = light.room,
+                    text = "EV Charging",
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (pendingCharging) "Charging active" else if (ev.pluggedIn) "Plugged in • Idle" else "Unplugged",
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
             }
+            TvPillButton(
+                label = if (pendingCharging) "Stop Charging" else "Start Charging",
+                selected = pendingCharging,
+                onClick = {
+                    val next = !pendingCharging
+                    pendingCharging = next
+                    onToggleCharging(next)
+                }
+            )
         }
-        val badgeText = when {
-            !light.available -> "OFFLINE"
-            light.isOn && light.brightnessPct != null -> "ON • ${light.brightnessPct}%"
-            light.isOn -> "ON"
-            else -> "OFF"
-        }
-        Box(
+
+        Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (light.isOn && light.available) colors.accent else colors.bgBottom)
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surface)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = badgeText,
-                color = if (light.isOn && light.available) colors.onAccent else colors.textSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "AC Charge Limit",
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Target: $pendingLimit%",
+                    color = colors.accent,
+                    fontSize = 12.sp
+                )
+            }
+            TvPillButton(
+                label = "−5%",
+                selected = false,
+                onClick = {
+                    val next = (pendingLimit - 5).coerceIn(50, 100)
+                    pendingLimit = next
+                    onSetChargeLimit(next)
+                }
+            )
+            TvPillButton(
+                label = "+5%",
+                selected = false,
+                onClick = {
+                    val next = (pendingLimit + 5).coerceIn(50, 100)
+                    pendingLimit = next
+                    onSetChargeLimit(next)
+                }
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surface)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Cabin Preheat",
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (pendingPreheat) "Climate pre-conditioning on" else "Off",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            TvPillButton(
+                label = if (pendingPreheat) "Turn Off" else "Turn On",
+                selected = pendingPreheat,
+                onClick = {
+                    val next = !pendingPreheat
+                    pendingPreheat = next
+                    onTogglePreheat(next)
+                }
             )
         }
     }
@@ -628,5 +934,192 @@ private fun CameraEventRow(event: CameraMotionEvent) {
                 fontWeight = FontWeight.Bold
             )
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SmartHomeWatchingDialog(
+    onLoadWatching: (onResult: (Result<WatchingData>) -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = TvTheme.colors
+    var watching by remember { mutableStateOf<WatchingData?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var refreshTick by remember { mutableStateOf(0) }
+    val closeFocus = remember { FocusRequester() }
+
+    LaunchedEffect(refreshTick) {
+        isLoading = true
+        errorMsg = null
+        onLoadWatching { res ->
+            isLoading = false
+            res.onSuccess { watching = it }
+                .onFailure { errorMsg = it.localizedMessage ?: "Failed to load active streams" }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { closeFocus.requestFocus() }
+        while (true) {
+            delay(15_000L)
+            refreshTick++
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.scrim),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 540.dp, max = 760.dp)
+                    .fillMaxHeight(0.82f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.modalBg)
+                    .focusCyanBorder(isFocused = false, cornerRadius = 16.dp)
+                    .padding(24.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Who's Watching What",
+                        color = colors.accent,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvPillButton(
+                            label = if (isLoading) "Refreshing…" else "Refresh",
+                            selected = false,
+                            onClick = { refreshTick++ }
+                        )
+                        TvPillButton(
+                            label = "Close",
+                            selected = false,
+                            onClick = onDismiss,
+                            modifier = Modifier.focusRequester(closeFocus)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                val data = watching
+                when {
+                    isLoading && data == null -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(text = "Loading active streams…", color = colors.textSecondary, fontSize = 16.sp)
+                        }
+                    }
+                    errorMsg != null && data == null -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(text = errorMsg ?: "Error", color = colors.error, fontSize = 16.sp)
+                        }
+                    }
+                    data != null -> {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(4.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            item {
+                                Text(
+                                    text = "LIVE TV (TVHEADEND)",
+                                    color = colors.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                            }
+                            if (data.tvStreams.isEmpty()) {
+                                item {
+                                    DetailKeyValueRow(HomeDetailRow("Live TV", "No active streams"))
+                                }
+                            } else {
+                                items(data.tvStreams, key = { "${it.id}-${it.channel}" }) { stream ->
+                                    TvStreamRow(stream)
+                                }
+                            }
+
+                            item {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "MOVIES & TV (JELLYFIN)",
+                                    color = colors.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                            }
+                            if (data.mediaSessions.isEmpty()) {
+                                item {
+                                    DetailKeyValueRow(HomeDetailRow("Jellyfin", "No active playback"))
+                                }
+                            } else {
+                                items(data.mediaSessions, key = { it.id }) { session ->
+                                    MediaSessionRow(session)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvStreamRow(stream: TvStreamSession) {
+    val who = stream.username.ifBlank { stream.hostname.ifBlank { "Unknown" } }
+    val device = stream.client.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+    DetailKeyValueRow(
+        HomeDetailRow(
+            label = stream.channel,
+            value = "$who$device",
+            highlight = true
+        )
+    )
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun MediaSessionRow(session: MediaPlaybackSession) {
+    val device = listOf(session.client, session.deviceName).filter { it.isNotBlank() }.joinToString(" / ")
+    val pos = session.positionSec?.let { formatDurationSec(it) } ?: ""
+    val status = buildString {
+        append(session.userName)
+        if (device.isNotBlank()) append(" ($device)")
+        if (pos.isNotBlank()) append(" • $pos")
+        if (session.isPaused) append(" • Paused")
+    }
+    DetailKeyValueRow(
+        HomeDetailRow(
+            label = session.itemName,
+            value = status,
+            highlight = !session.isPaused
+        )
+    )
+}
+
+private fun formatDurationSec(totalSec: Int): String {
+    val mins = totalSec / 60
+    val hrs = mins / 60
+    val remMins = mins % 60
+    return when {
+        hrs > 0 -> "${hrs}h ${remMins}m"
+        mins > 0 -> "${mins}m"
+        else -> "${totalSec.coerceAtLeast(0)}s"
     }
 }

@@ -68,7 +68,51 @@ class HomeApiManagerTest {
         assertEquals("⛅ 15°C", data.weatherText)
         assertEquals(2, data.details.lights.size)
         assertEquals(80, data.details.lights[0].brightnessPct)
+        assertTrue(data.details.lights[0].supportsDimming)
         assertEquals(2, data.details.climateRows.size)
+        assertEquals(2, data.details.climates.size)
+        assertTrue(data.details.climates[0].isControllable)
+        assertEquals(310, data.details.ev?.rangeMiles)
+        assertEquals(80, data.details.ev?.chargeLimitPct)
+    }
+
+    @Test
+    fun parseWatching_extractsTvStreamsAndMediaSessions() {
+        val watchingJson = """
+            {
+              "tvStreams": [
+                {
+                  "id": "tvh-1",
+                  "channel": "BBC One HD",
+                  "username": "niall",
+                  "hostname": "192.168.1.50",
+                  "client": "Android TV",
+                  "startedAt": "2026-12-01T01:00:00Z"
+                }
+              ],
+              "mediaSessions": [
+                {
+                  "id": "jf-1",
+                  "itemName": "Severance S02E01",
+                  "userName": "niall",
+                  "deviceName": "Chromecast",
+                  "client": "Jellyfin AndroidTV",
+                  "positionSec": 625,
+                  "isPaused": true
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val watching = HomeApiManager.parseWatching(JSONObject(watchingJson))
+
+        assertEquals(1, watching.tvStreams.size)
+        assertEquals("BBC One HD", watching.tvStreams[0].channel)
+        assertEquals("niall", watching.tvStreams[0].username)
+        assertEquals(1, watching.mediaSessions.size)
+        assertEquals("Severance S02E01", watching.mediaSessions[0].itemName)
+        assertEquals(625, watching.mediaSessions[0].positionSec)
+        assertTrue(watching.mediaSessions[0].isPaused)
     }
 
     @Test

@@ -9,6 +9,7 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class HomeApiManager(
     private val preferences: HomeApiPreferences,
@@ -39,6 +40,88 @@ class HomeApiManager(
         val domain = light.entityId.substringBefore('.', "light")
         val service = if (light.isOn) "turn_off" else "turn_on"
         sendCommand(light.entityId, domain, service)
+    }
+
+    fun setLightBrightness(light: HomeLightItem, pct: Int) {
+        val clamped = pct.coerceIn(1, 100)
+        val haBrightness = ((clamped / 100.0) * 255.0).roundToInt().coerceIn(1, 255)
+        sendCommand(
+            entityId = light.entityId,
+            domain = "light",
+            service = "turn_on",
+            data = JSONObject().put("brightness", haBrightness)
+        )
+    }
+
+    fun setClimateTemperature(entityId: String, targetTempC: Double) {
+        val clamped = targetTempC.coerceIn(10.0, 28.0)
+        sendCommand(
+            entityId = entityId,
+            domain = "climate",
+            service = "set_temperature",
+            data = JSONObject().put("temperature", clamped)
+        )
+    }
+
+    fun setEvCharging(turnOn: Boolean) {
+        sendCommand(
+            entityId = "switch.ev3_ev_charging",
+            domain = "switch",
+            service = if (turnOn) "turn_on" else "turn_off"
+        )
+    }
+
+    fun setEvChargeLimit(pct: Int) {
+        val clamped = pct.coerceIn(50, 100)
+        sendCommand(
+            entityId = "number.ev3_ac_charging_limit",
+            domain = "number",
+            service = "set_value",
+            data = JSONObject().put("value", clamped)
+        )
+    }
+
+    fun setEvPreheat(turnOn: Boolean) {
+        sendCommand(
+            entityId = "switch.ev3_climate",
+            domain = "switch",
+            service = if (turnOn) "turn_on" else "turn_off"
+        )
+    }
+
+    fun fetchWatching(onResult: (Result<WatchingData>) -> Unit) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(Result.failure(IllegalStateException("Home API is not configured"))) }
+            return
+        }
+        val baseUrl = preferences.getUrl()
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val result = try {
+                val url = URL("$baseUrl/api/watching")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val code = conn.responseCode
+                if (code == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    Result.success(parseWatching(JSONObject(body)))
+                } else {
+                    Result.failure(IllegalStateException("HTTP $code"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(result) }
+        }.start()
     }
 
     fun fetchHistory(hours: Int = 24, onResult: (Result<HomeHistoryData>) -> Unit) {
@@ -299,7 +382,8 @@ class HomeApiManager(
                         val entityId = obj.optString("entityId", "")
                         if (entityId.isEmpty()) continue
                         val isOn = obj.optBoolean("isOn", false)
-                        val brightness = if (isOn && obj.optBoolean("supportsDimming", false)) {
+                        val supportsDimming = obj.optBoolean("supportsDimming", false)
+                        val brightness = if (isOn && supportsDimming) {
                             obj.optInt("brightnessPct", -1).takeIf { it in 1..100 }
                         } else null
                         add(
@@ -309,6 +393,7 @@ class HomeApiManager(
                                 room = obj.optString("room", ""),
                                 isOn = isOn,
                                 brightnessPct = brightness,
+                                supportsDimming = supportsDimming,
                                 available = obj.optBoolean("available", true)
                             )
                         )
@@ -390,6 +475,32 @@ class HomeApiManager(
                 add(HomeDetailRow("Last Synced", syncedAt))
             }
 
+            val climates = climateZones.map { zone ->
+                val entityId = zone.optString("entityId", "")
+                val available = zone.optBoolean("available", true)
+                HomeClimateItem(
+                    entityId = entityId,
+                    name = zone.optString("name", entityId.ifBlank { "Zone" }),
+                    currentTempC = if (zone.has("currentTempC")) zone.optDouble("currentTempC") else null,
+                    targetTempC = if (zone.has("targetTempC")) zone.optDouble("targetTempC") else null,
+                    mode = zone.optString("mode", ""),
+                    available = available,
+                    isControllable = entityId.startsWith("climate.") && available
+                )
+            }
+
+            val evState = HomeEvState(
+                model = ev.optString("model", ""),
+                pluggedIn = pluggedIn,
+                charging = charging,
+                socPct = evSoc,
+                rangeMiles = rangeMiles,
+                chargeLimitPct = ev.optInt("chargeLimitPct", 80).coerceIn(50, 100),
+                preheatOn = ev.optBoolean("preheatOn", false),
+                wallboxConnected = ev.optBoolean("wallboxConnected", false),
+                available = ev.optBoolean("available", true)
+            )
+
             return DashboardData(
                 solarPct = solarPct,
                 solarProgress = batteryPct,
@@ -406,7 +517,9 @@ class HomeApiManager(
                 details = SmartHomeDetails(
                     solarRows = solarRows,
                     climateRows = climateRows,
+                    climates = climates,
                     lights = lights,
+                    ev = evState,
                     evRows = evRows,
                     doorbellRows = doorbellRows,
                     lightsOnCount = lightsOnCount
@@ -563,5 +676,48 @@ class HomeApiManager(
 
         private fun cleanEntityName(entityId: String): String =
             entityId.substringAfter('.').replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+        internal fun parseWatching(root: JSONObject): WatchingData {
+            val tvArr = root.optJSONArray("tvStreams")
+            val tvStreams = buildList {
+                if (tvArr != null) {
+                    for (i in 0 until tvArr.length()) {
+                        val obj = tvArr.optJSONObject(i) ?: continue
+                        add(
+                            TvStreamSession(
+                                id = obj.optString("id", i.toString()),
+                                channel = obj.optString("channel", "Unknown Channel"),
+                                username = obj.optString("username", ""),
+                                hostname = obj.optString("hostname", ""),
+                                client = obj.optString("client", ""),
+                                startedAt = obj.optString("startedAt", "")
+                            )
+                        )
+                    }
+                }
+            }
+
+            val mediaArr = root.optJSONArray("mediaSessions")
+            val mediaSessions = buildList {
+                if (mediaArr != null) {
+                    for (i in 0 until mediaArr.length()) {
+                        val obj = mediaArr.optJSONObject(i) ?: continue
+                        add(
+                            MediaPlaybackSession(
+                                id = obj.optString("id", i.toString()),
+                                itemName = obj.optString("itemName", "Unknown Title"),
+                                userName = obj.optString("userName", "Unknown"),
+                                deviceName = obj.optString("deviceName", ""),
+                                client = obj.optString("client", ""),
+                                positionSec = if (obj.has("positionSec") && !obj.isNull("positionSec")) obj.optInt("positionSec") else null,
+                                isPaused = obj.optBoolean("isPaused", false)
+                            )
+                        )
+                    }
+                }
+            }
+
+            return WatchingData(tvStreams = tvStreams, mediaSessions = mediaSessions)
+        }
     }
 }
