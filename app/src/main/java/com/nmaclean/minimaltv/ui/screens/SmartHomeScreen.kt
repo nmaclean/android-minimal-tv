@@ -534,7 +534,7 @@ private fun SmartHomeTrendsDialog(
                                 LazyColumn(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     contentPadding = PaddingValues(4.dp),
-                                    modifier = Modifier.weight(1f).focusRestorer()
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     items(data.cameraEvents, key = { it.entityId }) { cam ->
                                         CameraEventRow(cam)
@@ -558,7 +558,7 @@ private fun SmartHomeTrendsDialog(
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                                     contentPadding = PaddingValues(4.dp),
-                                    modifier = Modifier.weight(1f).focusRestorer()
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     items(list, key = { it.entityId }) { series ->
                                         val strokeColor = when (category) {
