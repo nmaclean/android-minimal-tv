@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -40,10 +44,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.nmaclean.minimaltv.CameraMotionEvent
 import com.nmaclean.minimaltv.DashboardData
 import com.nmaclean.minimaltv.HomeDetailRow
+import com.nmaclean.minimaltv.HomeHistoryData
 import com.nmaclean.minimaltv.HomeLightItem
+import com.nmaclean.minimaltv.TrendCategory
 import com.nmaclean.minimaltv.ui.components.HaMetricCard
+import com.nmaclean.minimaltv.ui.components.TrendChartCard
 import com.nmaclean.minimaltv.ui.components.metricCards
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
@@ -68,13 +76,18 @@ fun SmartHomeScreen(
     dashboard: DashboardData,
     homeApiConfigured: Boolean,
     onToggleLight: (HomeLightItem) -> Unit = {},
+    onLoadHistory: (hours: Int, onResult: (Result<HomeHistoryData>) -> Unit) -> Unit = { _, cb ->
+        cb(Result.failure(IllegalStateException("History unavailable")))
+    },
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
     var activeDetail by remember { mutableStateOf<SmartHomeDetailKind?>(null) }
+    var showTrends by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = activeDetail != null) {
-        activeDetail = null
+    BackHandler(enabled = activeDetail != null || showTrends) {
+        if (activeDetail != null) activeDetail = null
+        else if (showTrends) showTrends = false
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -99,6 +112,14 @@ fun SmartHomeScreen(
                         color = colors.textSecondary,
                         fontSize = 14.sp
                     )
+                }
+                if (homeApiConfigured) {
+                    TvPillButton(
+                        label = "📈 Trends",
+                        selected = false,
+                        onClick = { showTrends = true }
+                    )
+                    Spacer(modifier = Modifier.width(18.dp))
                 }
                 LiveClockHeader(weatherText = dashboard.weatherText)
             }
@@ -193,6 +214,13 @@ fun SmartHomeScreen(
                 dashboard = dashboard,
                 onToggleLight = onToggleLight,
                 onDismiss = { activeDetail = null }
+            )
+        }
+
+        if (showTrends) {
+            SmartHomeTrendsDialog(
+                onLoadHistory = onLoadHistory,
+                onDismiss = { showTrends = false }
             )
         }
     }
@@ -382,5 +410,223 @@ private fun DetailKeyValueRow(row: HomeDetailRow) {
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold
         )
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SmartHomeTrendsDialog(
+    onLoadHistory: (hours: Int, onResult: (Result<HomeHistoryData>) -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = TvTheme.colors
+    var hours by remember { mutableStateOf(24) }
+    var category by remember { mutableStateOf(TrendCategory.ENERGY) }
+    var history by remember { mutableStateOf<HomeHistoryData?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val closeFocus = remember { FocusRequester() }
+
+    LaunchedEffect(hours) {
+        isLoading = true
+        errorMsg = null
+        onLoadHistory(hours) { res ->
+            isLoading = false
+            res.onSuccess { history = it }
+                .onFailure { errorMsg = it.localizedMessage ?: "Failed to load trends" }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { closeFocus.requestFocus() }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.scrim)
+                .padding(horizontal = 36.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.modalBg)
+                    .focusCyanBorder(isFocused = false, cornerRadius = 16.dp)
+                    .padding(24.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Smart Home Trends",
+                        color = colors.accent,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TvPillButton(
+                            label = "24h",
+                            selected = hours == 24,
+                            onClick = { hours = 24 }
+                        )
+                        TvPillButton(
+                            label = "7d",
+                            selected = hours == 168,
+                            onClick = { hours = 168 }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TvPillButton(
+                            label = "Close",
+                            selected = false,
+                            onClick = onDismiss,
+                            modifier = Modifier.focusRequester(closeFocus)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.focusRestorer()
+                ) {
+                    TrendCategory.entries.forEach { cat ->
+                        TvPillButton(
+                            label = cat.label,
+                            selected = category == cat,
+                            onClick = { category = cat }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                val data = history
+                when {
+                    isLoading && data == null -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(text = "Loading ${hours}h history…", color = colors.textSecondary, fontSize = 16.sp)
+                        }
+                    }
+                    errorMsg != null && data == null -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(text = errorMsg ?: "Error", color = colors.error, fontSize = 16.sp)
+                        }
+                    }
+                    data != null -> {
+                        if (category == TrendCategory.CAMERAS) {
+                            if (data.cameraEvents.isEmpty()) {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(text = "No camera motion events in last ${hours}h", color = colors.textSecondary, fontSize = 16.sp)
+                                }
+                            } else {
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(4.dp),
+                                    modifier = Modifier.weight(1f).focusRestorer()
+                                ) {
+                                    items(data.cameraEvents, key = { it.entityId }) { cam ->
+                                        CameraEventRow(cam)
+                                    }
+                                }
+                            }
+                        } else {
+                            val list = when (category) {
+                                TrendCategory.ENERGY -> data.energySeries
+                                TrendCategory.TEMPS -> data.tempSeries
+                                TrendCategory.LIGHTS -> data.lightSeries
+                                TrendCategory.CAMERAS -> emptyList()
+                            }
+                            if (list.isEmpty()) {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(text = "No ${category.label.lowercase()} history in last ${hours}h", color = colors.textSecondary, fontSize = 16.sp)
+                                }
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(2),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    contentPadding = PaddingValues(4.dp),
+                                    modifier = Modifier.weight(1f).focusRestorer()
+                                ) {
+                                    items(list, key = { it.entityId }) { series ->
+                                        val strokeColor = when (category) {
+                                            TrendCategory.ENERGY -> if (series.entityId.contains("pv")) colors.warning else colors.accent
+                                            TrendCategory.TEMPS -> colors.accent
+                                            TrendCategory.LIGHTS -> colors.success
+                                            TrendCategory.CAMERAS -> colors.accent
+                                        }
+                                        TrendChartCard(
+                                            series = series,
+                                            hours = data.hours,
+                                            lineColor = strokeColor
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun CameraEventRow(event: CameraMotionEvent) {
+    val colors = TvTheme.colors
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusCyanBorder(isFocused = focused, cornerRadius = 10.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) colors.surfaceElevated else colors.surface)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = event.name,
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (event.lastAt.isNotBlank()) {
+                Text(
+                    text = "Last motion: ${event.lastAt}",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (event.count > 0) colors.accent else colors.bgBottom)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = "${event.count} events",
+                color = if (event.count > 0) colors.onAccent else colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }

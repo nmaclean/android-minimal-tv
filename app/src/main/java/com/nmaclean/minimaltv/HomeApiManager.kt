@@ -41,6 +41,41 @@ class HomeApiManager(
         sendCommand(light.entityId, domain, service)
     }
 
+    fun fetchHistory(hours: Int = 24, onResult: (Result<HomeHistoryData>) -> Unit) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(Result.failure(IllegalStateException("Home API is not configured"))) }
+            return
+        }
+        val baseUrl = preferences.getUrl()
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val result = try {
+                val url = URL("$baseUrl/api/home/history?hours=$hours")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                }
+                val code = conn.responseCode
+                if (code == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    Result.success(parseHistory(JSONObject(body)))
+                } else {
+                    Result.failure(IllegalStateException("HTTP $code"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(result) }
+        }.start()
+    }
+
     fun sendCommand(
         entityId: String,
         domain: String,
@@ -424,5 +459,109 @@ class HomeApiManager(
             doorbellFooter = statusMsg,
             weatherText = "☁️ —"
         )
+
+        internal fun parseHistory(root: JSONObject): HomeHistoryData {
+            val hours = root.optInt("hours", 24)
+            val seriesObj = root.optJSONObject("series") ?: JSONObject()
+            val lightNames = root.optJSONObject("lightNames") ?: JSONObject()
+
+            val energySeries = mutableListOf<HistorySeries>()
+            val tempSeries = mutableListOf<HistorySeries>()
+            val lightSeries = mutableListOf<HistorySeries>()
+
+            val keys = seriesObj.keys()
+            while (keys.hasNext()) {
+                val entityId = keys.next()
+                val arr = seriesObj.optJSONArray(entityId) ?: continue
+                if (arr.length() == 0) continue
+
+                val points = buildList {
+                    for (i in 0 until arr.length()) {
+                        val pt = arr.optJSONObject(i) ?: continue
+                        val t = pt.optString("t", "")
+                        val v = pt.optDouble("v", Double.NaN)
+                        if (!v.isNaN()) add(HistoryPoint(t, v))
+                    }
+                }
+                if (points.isEmpty()) continue
+
+                val (category, label, unit) = classifySeries(entityId, lightNames.optString(entityId, ""))
+                val item = HistorySeries(
+                    entityId = entityId,
+                    label = label,
+                    unit = unit,
+                    points = points,
+                    category = category
+                )
+                when (category) {
+                    TrendCategory.ENERGY -> energySeries.add(item)
+                    TrendCategory.TEMPS -> tempSeries.add(item)
+                    TrendCategory.LIGHTS -> lightSeries.add(item)
+                    TrendCategory.CAMERAS -> Unit
+                }
+            }
+
+            val cameraObj = root.optJSONObject("cameraEvents") ?: JSONObject()
+            val cameraEvents = buildList {
+                val camKeys = cameraObj.keys()
+                while (camKeys.hasNext()) {
+                    val entityId = camKeys.next()
+                    val obj = cameraObj.optJSONObject(entityId) ?: continue
+                    add(
+                        CameraMotionEvent(
+                            entityId = entityId,
+                            name = obj.optString("name", entityId),
+                            count = obj.optInt("count", 0),
+                            lastAt = obj.optString("lastAt", "")
+                        )
+                    )
+                }
+            }.sortedByDescending { it.count }
+
+            return HomeHistoryData(
+                hours = hours,
+                energySeries = energySeries.sortedBy { it.label },
+                tempSeries = tempSeries.sortedBy { it.label },
+                lightSeries = lightSeries.sortedBy { it.label },
+                cameraEvents = cameraEvents
+            )
+        }
+
+        private fun classifySeries(entityId: String, friendlyName: String): Triple<TrendCategory, String, String> {
+            val id = entityId.lowercase(Locale.US)
+            return when {
+                id.contains("temperature") || id.contains("temp") -> {
+                    val label = when {
+                        id.contains("downstairs") -> "Downstairs"
+                        id.contains("upstairs") -> "Upstairs"
+                        id.contains("gardenroom") -> "Garden Room"
+                        id.contains("met_office") -> "Outside"
+                        friendlyName.isNotBlank() -> friendlyName
+                        else -> cleanEntityName(entityId)
+                    }
+                    Triple(TrendCategory.TEMPS, label, "°C")
+                }
+                id.startsWith("light.") || id.startsWith("switch.") -> {
+                    val label = friendlyName.ifBlank { cleanEntityName(entityId) }
+                    Triple(TrendCategory.LIGHTS, label, "")
+                }
+                else -> {
+                    val (label, unit) = when {
+                        id.contains("pylontech") && id.endsWith("_charge") -> "Battery Charge" to "%"
+                        id.contains("battery_charging") -> "Battery Charging" to "W"
+                        id.contains("battery_discharging") -> "Battery Discharging" to "W"
+                        id.contains("pv_yield_power") -> "Solar PV Power" to "W"
+                        id.contains("output_power") -> "House AC Load" to "W"
+                        id.contains("kwh") -> (friendlyName.ifBlank { "Daily Output" }) to "kWh"
+                        id.contains("consumption") -> (friendlyName.ifBlank { cleanEntityName(entityId) }) to "W"
+                        else -> (friendlyName.ifBlank { cleanEntityName(entityId) }) to ""
+                    }
+                    Triple(TrendCategory.ENERGY, label, unit)
+                }
+            }
+        }
+
+        private fun cleanEntityName(entityId: String): String =
+            entityId.substringAfter('.').replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }
