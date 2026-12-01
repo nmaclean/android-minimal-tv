@@ -141,7 +141,8 @@ class MainActivity : ComponentActivity() {
                     TvNavDestination.SMART_HOME -> SmartHomeScreen(
                         dashboard = dashboard,
                         homeApiConfigured = homeApiConfigured,
-                        onToggleLight = { homeApiManager.toggleLight(it) }
+                        onToggleLight = { homeApiManager.toggleLight(it) },
+                        onLoadHistory = { hours, cb -> homeApiManager.fetchHistory(hours, cb) }
                     )
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,

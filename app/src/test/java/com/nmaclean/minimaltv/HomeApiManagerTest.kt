@@ -70,4 +70,39 @@ class HomeApiManagerTest {
         assertEquals(80, data.details.lights[0].brightnessPct)
         assertEquals(2, data.details.climateRows.size)
     }
+
+    @Test
+    fun parseHistory_classifiesSeriesAndSortsCameraEvents() {
+        val historyJson = """
+            {
+              "hours": 24,
+              "series": {
+                "sensor.downstairs_temperature": [{"t": "2026-12-01T00:00:00Z", "v": 20.5}, {"t": "2026-12-01T01:00:00Z", "v": 21.0}],
+                "sensor.smartsolar_charger_mppt_150_35_id_278_pv_yield_power": [{"t": "2026-12-01T00:00:00Z", "v": 0}, {"t": "2026-12-01T01:00:00Z", "v": 1200}],
+                "switch.frontdoor_lamp": [{"t": "2026-12-01T00:00:00Z", "v": 1}]
+              },
+              "cameraEvents": {
+                "event.side_camera_motion": {"count": 2, "name": "Side Camera", "lastAt": "01:00"},
+                "event.frontgarden_camera_motion": {"count": 5, "name": "Front Garden", "lastAt": "01:10"}
+              },
+              "lightNames": {
+                "switch.frontdoor_lamp": "Front Door Lamp"
+              }
+            }
+        """.trimIndent()
+
+        val history = HomeApiManager.parseHistory(JSONObject(historyJson))
+
+        assertEquals(24, history.hours)
+        assertEquals(1, history.tempSeries.size)
+        assertEquals("Downstairs", history.tempSeries[0].label)
+        assertEquals("°C", history.tempSeries[0].unit)
+        assertEquals(1, history.energySeries.size)
+        assertEquals("Solar PV Power", history.energySeries[0].label)
+        assertEquals(1, history.lightSeries.size)
+        assertEquals("Front Door Lamp", history.lightSeries[0].label)
+        assertEquals(2, history.cameraEvents.size)
+        assertEquals("Front Garden", history.cameraEvents[0].name)
+        assertEquals(5, history.cameraEvents[0].count)
+    }
 }
