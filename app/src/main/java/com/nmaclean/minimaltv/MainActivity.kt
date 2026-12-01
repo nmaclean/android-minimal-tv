@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
                         onSetEvChargeLimit = { pct -> homeApiManager.setEvChargeLimit(pct) },
                         onToggleEvPreheat = { turnOn -> homeApiManager.setEvPreheat(turnOn) },
                         onLoadHistory = { hours, cb -> homeApiManager.fetchHistory(hours, cb) },
+                        onLoadSavings = { cb -> homeApiManager.fetchEnergySavings(onResult = cb) },
                         onLoadWatching = { cb -> homeApiManager.fetchWatching(cb) }
                     )
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
