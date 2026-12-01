@@ -14,7 +14,7 @@ class DashboardDataTest {
             tempFooter = "Upstairs 20.1°C • Lights 1 On",
             evPct = "74%",
             evProgress = 74,
-            evFooter = "Range 290 km • Unplugged",
+            evFooter = "Range 290 mi • Unplugged",
             doorbellMain = "Quiet",
             doorbellProgress = 0,
             doorbellFooter = "🌤️ 15°C • Last: No recent rings",

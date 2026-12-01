@@ -142,7 +142,13 @@ class MainActivity : ComponentActivity() {
                         dashboard = dashboard,
                         homeApiConfigured = homeApiConfigured,
                         onToggleLight = { homeApiManager.toggleLight(it) },
-                        onLoadHistory = { hours, cb -> homeApiManager.fetchHistory(hours, cb) }
+                        onSetLightBrightness = { light, pct -> homeApiManager.setLightBrightness(light, pct) },
+                        onSetClimateTemp = { id, temp -> homeApiManager.setClimateTemperature(id, temp) },
+                        onToggleEvCharging = { turnOn -> homeApiManager.setEvCharging(turnOn) },
+                        onSetEvChargeLimit = { pct -> homeApiManager.setEvChargeLimit(pct) },
+                        onToggleEvPreheat = { turnOn -> homeApiManager.setEvPreheat(turnOn) },
+                        onLoadHistory = { hours, cb -> homeApiManager.fetchHistory(hours, cb) },
+                        onLoadWatching = { cb -> homeApiManager.fetchWatching(cb) }
                     )
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,
