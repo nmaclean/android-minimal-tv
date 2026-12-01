@@ -25,7 +25,7 @@ class LocalConfigWebServerTest {
 
     @Test
     fun handleSavePost_savesNormalizedUrlAndTrimmedToken() {
-        val prefs = HomeAssistantPreferences(TestSharedPreferences())
+        val prefs = HomeApiPreferences(TestSharedPreferences())
         val body = "url=+ha.example.com%2F+&token=+token-value-9876+"
 
         val result = LocalConfigWebServer.handleSavePost(body, prefs)
@@ -39,7 +39,7 @@ class LocalConfigWebServerTest {
 
     @Test
     fun handleSavePost_rejectsWhenBothUrlAndTokenBlank() {
-        val prefs = HomeAssistantPreferences(TestSharedPreferences())
+        val prefs = HomeApiPreferences(TestSharedPreferences())
 
         val bothBlank = LocalConfigWebServer.handleSavePost("url=+++&token=+++", prefs)
         assertFalse(bothBlank.success)
@@ -48,7 +48,7 @@ class LocalConfigWebServerTest {
 
     @Test
     fun handleSavePost_allowsUpdatingOnlyUrlOrOnlyToken() {
-        val prefs = HomeAssistantPreferences(TestSharedPreferences())
+        val prefs = HomeApiPreferences(TestSharedPreferences())
         prefs.save("https://initial.example.com", "initial-token-1234")
 
         val urlOnly = LocalConfigWebServer.handleSavePost("url=new.ha.example.com%2F&token=", prefs)
@@ -66,7 +66,7 @@ class LocalConfigWebServerTest {
 
     @Test
     fun httpServer_servesFormAndPersistsPostSave() {
-        val prefs = HomeAssistantPreferences(TestSharedPreferences())
+        val prefs = HomeApiPreferences(TestSharedPreferences())
         prefs.save("https://initial.example.com", "old-token")
 
         val callbackLatch = CountDownLatch(1)

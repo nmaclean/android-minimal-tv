@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.DashboardData
-import com.nmaclean.minimaltv.HaDetailRow
+import com.nmaclean.minimaltv.HomeDetailRow
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
 import com.nmaclean.minimaltv.ui.theme.TvPalette
 import com.nmaclean.minimaltv.ui.theme.TvTheme
@@ -50,7 +50,7 @@ fun HaMetricCard(
     accent: Color = TvTheme.colors.accent,
     compact: Boolean = false,
     focusable: Boolean = false,
-    extraRows: List<HaDetailRow> = emptyList(),
+    extraRows: List<HomeDetailRow> = emptyList(),
     onClick: (() -> Unit)? = null
 ) {
     val colors = TvTheme.colors
@@ -126,80 +126,6 @@ fun HaMetricCard(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun HaPhonesCard(
-    data: DashboardData,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-    focusable: Boolean = false,
-    onClick: (() -> Unit)? = null
-) {
-    val colors = TvTheme.colors
-    var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(MidnightCyanTokens.CardCornerRadius)
-
-    Column(
-        modifier = modifier
-            .focusCyanBorder(isFocused = isFocused)
-            .clip(shape)
-            .background(if (isFocused) colors.surfaceElevated else colors.surface)
-            .onFocusChanged { isFocused = it.isFocused }
-            .then(
-                when {
-                    onClick != null -> Modifier.clickable(onClick = onClick)
-                    focusable -> Modifier.focusable()
-                    else -> Modifier
-                }
-            )
-            .padding(horizontal = 18.dp, vertical = if (compact) 12.dp else 18.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
-    ) {
-        CardHeader(title = "PHONES", dotColor = colors.success)
-        PhoneRow("NEIL", data.neilPct, compact)
-        PhoneRow("HYSLA", data.hyslaPct, compact)
-        PhoneRow("FINN", data.finnPct, compact)
-        if (!compact && onClick != null) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Press OK for presence & details",
-                color = colors.textMuted,
-                fontSize = 12.sp,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun PhoneRow(name: String, pct: Int, compact: Boolean) {
-    val colors = TvTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = name,
-            color = colors.textPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(if (compact) 52.dp else 64.dp)
-        )
-        CyanProgressBar(
-            progressPercent = pct,
-            fillColor = colors.textPrimary,
-            thickness = if (compact) 4.dp else 6.dp,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp)
-        )
-        Text(
-            text = "$pct%",
-            color = colors.textPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
 private fun CardHeader(title: String, dotColor: Color) {
     val colors = TvTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -216,14 +142,15 @@ private fun CardHeader(title: String, dotColor: Color) {
     }
 }
 
-/** Maps dashboard state onto the three metric cards (Temps keeps its legacy fixed 75% bar once data loads). */
-fun DashboardData.metricCards(palette: TvPalette): List<HaMetric> = listOf(
-    HaMetric("SOLAR & BATTERY", solarPct, solarFooter, solarProgress, palette.warning),
-    HaMetric("TEMPS & LIGHTS", tempMain, tempFooter, if (tempMain == "—" || tempMain == "...") 0 else 75, palette.accent),
-    HaMetric("KIA EV3", evPct, evFooter, evProgress, palette.accent)
+/** Maps dashboard state onto the four Home API metric cards. */
+fun DashboardData.metricCards(palette: TvPalette): List<HomeMetric> = listOf(
+    HomeMetric("SOLAR & BATTERY", solarPct, solarFooter, solarProgress, palette.warning),
+    HomeMetric("CLIMATE & LIGHTS", tempMain, tempFooter, if (tempMain == "—" || tempMain == "...") 0 else 75, palette.accent),
+    HomeMetric("KIA EV3", evPct, evFooter, evProgress, palette.accent),
+    HomeMetric("DOORBELL & WEATHER", doorbellMain, doorbellFooter, doorbellProgress, palette.success)
 )
 
-data class HaMetric(
+data class HomeMetric(
     val title: String,
     val value: String,
     val footer: String,

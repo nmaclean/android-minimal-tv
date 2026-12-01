@@ -6,44 +6,44 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class HomeAssistantPreferencesTest {
+class HomeApiPreferencesTest {
 
     @Test
     fun normalizeUrl_trimsWhitespaceAndTrailingSlashesAndAddsHttps() {
-        assertEquals("https://ha.example.com", HomeAssistantPreferences.normalizeUrl("  ha.example.com/  "))
-        assertEquals("https://ha.example.com", HomeAssistantPreferences.normalizeUrl("https://ha.example.com///"))
-        assertEquals("http://192.168.1.50:8123", HomeAssistantPreferences.normalizeUrl(" http://192.168.1.50:8123/ "))
-        assertEquals("https://example.com", HomeAssistantPreferences.normalizeUrl("HTTPS://example.com/"))
-        assertEquals("", HomeAssistantPreferences.normalizeUrl("   "))
+        assertEquals("https://api.example.com", HomeApiPreferences.normalizeUrl("  api.example.com/  "))
+        assertEquals("https://api.example.com/bff", HomeApiPreferences.normalizeUrl("https://api.example.com/bff///"))
+        assertEquals("http://192.168.1.50:8123", HomeApiPreferences.normalizeUrl(" http://192.168.1.50:8123/ "))
+        assertEquals("https://example.com", HomeApiPreferences.normalizeUrl("HTTPS://example.com/"))
+        assertEquals("", HomeApiPreferences.normalizeUrl("   "))
     }
 
     @Test
     fun maskToken_masksPrefixAndShowsLastFourCharacters() {
-        assertEquals("", HomeAssistantPreferences.maskToken(""))
-        assertEquals("", HomeAssistantPreferences.maskToken("   "))
-        assertEquals("••••••••", HomeAssistantPreferences.maskToken("abc"))
-        assertEquals("••••••••", HomeAssistantPreferences.maskToken("abcd"))
-        assertEquals("••••••••wxyz", HomeAssistantPreferences.maskToken("  secret-token-wxyz  "))
+        assertEquals("", HomeApiPreferences.maskToken(""))
+        assertEquals("", HomeApiPreferences.maskToken("   "))
+        assertEquals("••••••••", HomeApiPreferences.maskToken("abc"))
+        assertEquals("••••••••", HomeApiPreferences.maskToken("abcd"))
+        assertEquals("••••••••wxyz", HomeApiPreferences.maskToken("  secret-token-wxyz  "))
     }
 
     @Test
     fun saveAndLoad_persistsNormalizedUrlAndTrimmedToken() {
-        val prefs = HomeAssistantPreferences(InMemorySharedPreferences())
+        val prefs = HomeApiPreferences(InMemorySharedPreferences())
         assertFalse(prefs.isConfigured())
         assertEquals("", prefs.getUrl())
         assertEquals("", prefs.getToken())
 
-        prefs.save("  ha.example.com/ ", "  my-long-lived-token-1234  ")
+        prefs.save("  api.example.com/mobile-bff/ ", "  my-bearer-token-1234  ")
 
         assertTrue(prefs.isConfigured())
-        assertEquals("https://ha.example.com", prefs.getUrl())
-        assertEquals("my-long-lived-token-1234", prefs.getToken())
+        assertEquals("https://api.example.com/mobile-bff", prefs.getUrl())
+        assertEquals("my-bearer-token-1234", prefs.getToken())
     }
 
     @Test
     fun isConfigured_returnsFalseWhenUrlOrTokenBlank() {
-        val prefs = HomeAssistantPreferences(InMemorySharedPreferences())
-        prefs.save("ha.example.com", "   ")
+        val prefs = HomeApiPreferences(InMemorySharedPreferences())
+        prefs.save("api.example.com", "   ")
         assertFalse(prefs.isConfigured())
 
         prefs.save("   ", "token-1234")

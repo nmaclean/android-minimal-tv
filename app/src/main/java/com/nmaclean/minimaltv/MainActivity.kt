@@ -51,8 +51,8 @@ import kotlinx.coroutines.withContext
  */
 class MainActivity : ComponentActivity() {
 
-    private lateinit var homeAssistantPreferences: HomeAssistantPreferences
-    private lateinit var homeAssistantManager: HomeAssistantManager
+    private lateinit var homeApiPreferences: HomeApiPreferences
+    private lateinit var homeApiManager: HomeApiManager
     private lateinit var voiceAssistantManager: VoiceAssistantManager
     private lateinit var appLoader: AppLoader
 
@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
     private val inputsState = mutableStateOf<List<TvInputEntry>>(emptyList())
     private val dashboardState = mutableStateOf(INITIAL_DASHBOARD)
     private val voiceStatusState = mutableStateOf<String?>(null)
-    private val haConfiguredState = mutableStateOf(false)
+    private val homeApiConfiguredState = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,9 +74,9 @@ class MainActivity : ComponentActivity() {
         appLoader = AppLoader(packageManager)
         loadAppsAsync()
 
-        homeAssistantPreferences = HomeAssistantPreferences(this)
-        haConfiguredState.value = homeAssistantPreferences.isConfigured()
-        homeAssistantManager = HomeAssistantManager(homeAssistantPreferences) { data ->
+        homeApiPreferences = HomeApiPreferences(this)
+        homeApiConfiguredState.value = homeApiPreferences.isConfigured()
+        homeApiManager = HomeApiManager(homeApiPreferences) { data ->
             dashboardState.value = data
         }
 
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         val inputs by inputsState
         val dashboard by dashboardState
         val voiceStatus by voiceStatusState
-        val haConfigured by haConfiguredState
+        val homeApiConfigured by homeApiConfiguredState
 
         val launchApp = remember { { app: AppEntry -> appLoader.launchApp(this@MainActivity, app.packageName) } }
 
@@ -140,8 +140,8 @@ class MainActivity : ComponentActivity() {
                     )
                     TvNavDestination.SMART_HOME -> SmartHomeScreen(
                         dashboard = dashboard,
-                        haConfigured = haConfigured,
-                        onToggleLight = { homeAssistantManager.toggleLight(it) }
+                        homeApiConfigured = homeApiConfigured,
+                        onToggleLight = { homeApiManager.toggleLight(it) }
                     )
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,
@@ -171,9 +171,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Refresh after returning from Settings or after apps were (un)installed.
-        haConfiguredState.value = homeAssistantPreferences.isConfigured()
+        homeApiConfiguredState.value = homeApiPreferences.isConfigured()
         loadAppsAsync()
-        homeAssistantManager.startPolling()
+        homeApiManager.startPolling()
     }
 
     private fun loadAppsAsync() {
@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        homeAssistantManager.stopPolling()
+        homeApiManager.stopPolling()
     }
 
     override fun onDestroy() {
@@ -232,9 +232,9 @@ class MainActivity : ComponentActivity() {
             evPct = "—",
             evProgress = 0,
             evFooter = "Connecting...",
-            neilPct = 0,
-            hyslaPct = 0,
-            finnPct = 0,
+            doorbellMain = "—",
+            doorbellProgress = 0,
+            doorbellFooter = "Connecting...",
             weatherText = "☁️ —"
         )
     }

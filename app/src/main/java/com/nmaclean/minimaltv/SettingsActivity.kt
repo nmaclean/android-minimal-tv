@@ -80,7 +80,7 @@ import java.util.concurrent.Executors
 private enum class SettingsPage {
     HUB,
     GENERAL,
-    HOME_ASSISTANT
+    HOME_API
 }
 
 private enum class StatusTone {
@@ -98,12 +98,12 @@ private data class SettingsHubOption(
 )
 
 /**
- * Compose Settings Hub + sub-screens (General Settings, Home Assistant, App Updates),
+ * Compose Settings Hub + sub-screens (General Settings, Home API, App Updates),
  * structured after android-tvheadend-tif's InputManagerActivity / GeneralSettingsActivity.
  */
 class SettingsActivity : ComponentActivity() {
 
-    private lateinit var preferences: HomeAssistantPreferences
+    private lateinit var preferences: HomeApiPreferences
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private var localConfigWebServer: LocalConfigWebServer? = null
 
@@ -120,7 +120,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeRepository.init(this)
-        preferences = HomeAssistantPreferences(this)
+        preferences = HomeApiPreferences(this)
         populateCurrentConfig()
 
         setContent {
@@ -147,7 +147,7 @@ class SettingsActivity : ComponentActivity() {
         var page by remember { mutableStateOf(SettingsPage.HUB) }
 
         BackHandler(enabled = page != SettingsPage.HUB) {
-            if (page == SettingsPage.HOME_ASSISTANT) {
+            if (page == SettingsPage.HOME_API) {
                 stopLocalConfigServer()
             }
             page = SettingsPage.HUB
@@ -156,11 +156,11 @@ class SettingsActivity : ComponentActivity() {
         when (page) {
             SettingsPage.HUB -> SettingsHubScreen(
                 onOpenGeneral = { page = SettingsPage.GENERAL },
-                onOpenHomeAssistant = { page = SettingsPage.HOME_ASSISTANT },
+                onOpenHomeApi = { page = SettingsPage.HOME_API },
                 onOpenUpdates = { UpdatePromptDialog(this@SettingsActivity).show() }
             )
             SettingsPage.GENERAL -> GeneralSettingsScreen()
-            SettingsPage.HOME_ASSISTANT -> HomeAssistantSettingsScreen()
+            SettingsPage.HOME_API -> HomeApiSettingsScreen()
         }
     }
 
@@ -168,7 +168,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun SettingsHubScreen(
         onOpenGeneral: () -> Unit,
-        onOpenHomeAssistant: () -> Unit,
+        onOpenHomeApi: () -> Unit,
         onOpenUpdates: () -> Unit
     ) {
         val colors = TvTheme.colors
@@ -181,10 +181,10 @@ class SettingsActivity : ComponentActivity() {
                     onClick = onOpenGeneral
                 ),
                 SettingsHubOption(
-                    title = "Home Assistant",
-                    subtitle = "Server URL, access token, browser setup & test",
+                    title = "Home API",
+                    subtitle = "Server URL, bearer token, browser setup & test",
                     iconRes = R.drawable.ic_nav_home,
-                    onClick = onOpenHomeAssistant
+                    onClick = onOpenHomeApi
                 ),
                 SettingsHubOption(
                     title = "App Updates",
@@ -206,7 +206,7 @@ class SettingsActivity : ComponentActivity() {
         ) {
             SettingsHeader(
                 title = "Settings",
-                subtitle = "Configure MinimalTV, Home Assistant & app updates"
+                subtitle = "Configure MinimalTV, Home API & app updates"
             )
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -498,7 +498,7 @@ class SettingsActivity : ComponentActivity() {
 
     @OptIn(ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
     @Composable
-    private fun HomeAssistantSettingsScreen() {
+    private fun HomeApiSettingsScreen() {
         val colors = TvTheme.colors
         val url by urlState
         val token by tokenState
@@ -521,8 +521,8 @@ class SettingsActivity : ComponentActivity() {
                 )
         ) {
             SettingsHeader(
-                title = "Home Assistant",
-                subtitle = "Server URL, long-lived token & browser paste setup"
+                title = "Home API",
+                subtitle = "BFF server URL, bearer token & browser paste setup"
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -571,7 +571,7 @@ class SettingsActivity : ComponentActivity() {
 
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    SectionLabel("HOME ASSISTANT CONNECTION")
+                    SectionLabel("HOME API CONNECTION")
                 }
                 item {
                     Column(
@@ -583,7 +583,7 @@ class SettingsActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         TvInputField(
-                            label = "Home Assistant URL",
+                            label = "Home API URL",
                             preview = savedUrlPreview.ifBlank { "Not configured" },
                             value = url,
                             onValueChange = { urlState.value = it },
@@ -593,7 +593,7 @@ class SettingsActivity : ComponentActivity() {
                         )
 
                         TvInputField(
-                            label = "Long-Lived Access Token",
+                            label = "Bearer Token",
                             preview = maskedTokenPreview.ifBlank { "Not configured" },
                             value = token,
                             onValueChange = { tokenState.value = it },
@@ -844,7 +844,7 @@ class SettingsActivity : ComponentActivity() {
                 onConfigSaved = { savedUrl ->
                     populateCurrentConfig()
                     haStatusState.value = "Saved from browser for $savedUrl" to StatusTone.SUCCESS
-                    Toast.makeText(this, "Saved Home Assistant config from browser", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Saved Home API config from browser", Toast.LENGTH_LONG).show()
                 }
             )
             val port = server.start()
@@ -869,15 +869,15 @@ class SettingsActivity : ComponentActivity() {
         urlState.value = currentUrl
         tokenState.value = currentToken
         savedUrlPreviewState.value = currentUrl
-        maskedTokenPreviewState.value = HomeAssistantPreferences.maskToken(currentToken)
+        maskedTokenPreviewState.value = HomeApiPreferences.maskToken(currentToken)
     }
 
     private fun saveConfiguration() {
-        val normalizedUrl = HomeAssistantPreferences.normalizeUrl(urlState.value)
+        val normalizedUrl = HomeApiPreferences.normalizeUrl(urlState.value)
         val trimmedToken = tokenState.value.trim()
 
         if (normalizedUrl.isEmpty() || trimmedToken.isEmpty()) {
-            haStatusState.value = "Enter both a Home Assistant URL and an access token." to StatusTone.ERROR
+            haStatusState.value = "Enter both a Home API URL and a bearer token." to StatusTone.ERROR
             return
         }
 
@@ -893,7 +893,7 @@ class SettingsActivity : ComponentActivity() {
         haStatusState.value = "Testing connection..." to StatusTone.NEUTRAL
 
         ioExecutor.execute {
-            val result = HomeAssistantManager.testConnection(url, token)
+            val result = HomeApiManager.testConnection(url, token)
             runOnUiThread {
                 isTestingState.value = false
                 haStatusState.value = result.message to if (result.success) {

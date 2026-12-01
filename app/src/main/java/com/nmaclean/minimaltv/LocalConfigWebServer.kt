@@ -21,7 +21,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class LocalConfigWebServer(
-    private val preferences: HomeAssistantPreferences,
+    private val preferences: HomeApiPreferences,
     private val onConfigSaved: (String) -> Unit,
     private val preferredPort: Int = DEFAULT_PORT,
     private val mainThreadPoster: (() -> Unit) -> Unit = { action ->
@@ -253,18 +253,18 @@ class LocalConfigWebServer(
             return result
         }
 
-        fun handleSavePost(body: String, preferences: HomeAssistantPreferences): SaveResult {
+        fun handleSavePost(body: String, preferences: HomeApiPreferences): SaveResult {
             val params = parseFormUrlEncoded(body)
             val rawUrl = params["url"] ?: params["ha_url"] ?: ""
             val rawToken = params["token"] ?: params["ha_token"] ?: ""
 
-            val normalizedUrl = HomeAssistantPreferences.normalizeUrl(rawUrl)
+            val normalizedUrl = HomeApiPreferences.normalizeUrl(rawUrl)
             val trimmedToken = rawToken.trim()
 
             if (normalizedUrl.isBlank() && trimmedToken.isBlank()) {
                 return SaveResult(
                     success = false,
-                    message = "Provide a Home Assistant URL or Long-Lived Access Token to update."
+                    message = "Provide a Home API URL or Bearer Token to update."
                 )
             }
 
@@ -344,7 +344,7 @@ class LocalConfigWebServer(
                 <head>
                   <meta charset="utf-8" />
                   <meta name="viewport" content="width=device-width, initial-scale=1" />
-                  <title>MinimalTV — Home Assistant Setup</title>
+                  <title>MinimalTV — Home API Setup</title>
                   <style>
                     body {
                       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -409,13 +409,13 @@ class LocalConfigWebServer(
                 <body>
                   <div class="card">
                     <h1>MinimalTV Setup</h1>
-                    <p>Update either your Home Assistant URL or Long-Lived Access Token (or both) below.</p>
+                    <p>Update either your Home API URL or Bearer Token (or both) below.</p>
                     <form method="POST" action="/save">
-                      <label for="url">Home Assistant URL</label>
+                      <label for="url">Home API URL</label>
                       <input id="url" name="url" type="text" value="$escapedUrl" placeholder="" />
 
-                      <label for="token">Long-Lived Access Token</label>
-                      <textarea id="token" name="token" placeholder="Paste your Home Assistant Long-Lived Access Token here (leave blank to keep existing)"></textarea>
+                      <label for="token">Bearer Token</label>
+                      <textarea id="token" name="token" placeholder="Paste your Home API Bearer Token here (leave blank to keep existing)"></textarea>
 
                       <button type="submit">Save Configuration</button>
                     </form>
@@ -458,7 +458,7 @@ class LocalConfigWebServer(
                 <body>
                   <div class="card">
                     <h1>Saved! You can close this page.</h1>
-                    <p>Configured Home Assistant URL: <strong>$escapedUrl</strong></p>
+                    <p>Configured Home API URL: <strong>$escapedUrl</strong></p>
                     <p><a href="/">← Back to form</a></p>
                   </div>
                 </body>

@@ -38,7 +38,6 @@ import com.nmaclean.minimaltv.AppCategory
 import com.nmaclean.minimaltv.AppEntry
 import com.nmaclean.minimaltv.DashboardData
 import com.nmaclean.minimaltv.ui.components.HaMetricCard
-import com.nmaclean.minimaltv.ui.components.HaPhonesCard
 import com.nmaclean.minimaltv.ui.components.TvMediaCard
 import com.nmaclean.minimaltv.ui.components.metricCards
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
@@ -155,7 +154,7 @@ fun AppsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Compact, non-focusable Home Assistant glance strip (full view lives on the Smart Home tab).
+        // Compact, non-focusable Home API glance strip (full view lives on the Smart Home tab).
         Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxWidth()
@@ -171,7 +170,6 @@ fun AppsScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
-            HaPhonesCard(data = dashboard, compact = true, modifier = Modifier.weight(1f))
         }
     }
 }

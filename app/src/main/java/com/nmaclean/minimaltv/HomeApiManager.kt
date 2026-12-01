@@ -1,0 +1,428 @@
+package com.nmaclean.minimaltv
+
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.util.Locale
+
+class HomeApiManager(
+    private val preferences: HomeApiPreferences,
+    private val onStatesUpdated: (DashboardData) -> Unit
+) {
+    private val handler = Handler(Looper.getMainLooper())
+    @Volatile
+    private var isFetching = false
+    private var hasLoadedOnce = false
+
+    private val pollRunnable = object : Runnable {
+        override fun run() {
+            fetchState()
+            handler.postDelayed(this, 30_000L)
+        }
+    }
+
+    fun startPolling() {
+        handler.removeCallbacks(pollRunnable)
+        handler.post(pollRunnable)
+    }
+
+    fun stopPolling() {
+        handler.removeCallbacks(pollRunnable)
+    }
+
+    fun toggleLight(light: HomeLightItem) {
+        val domain = light.entityId.substringBefore('.', "light")
+        val service = if (light.isOn) "turn_off" else "turn_on"
+        sendCommand(light.entityId, domain, service)
+    }
+
+    fun sendCommand(
+        entityId: String,
+        domain: String,
+        service: String,
+        data: JSONObject? = null
+    ) {
+        if (!preferences.isConfigured()) return
+        val baseUrl = preferences.getUrl()
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$baseUrl/api/home/command")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val payload = JSONObject().apply {
+                    put("entityId", entityId)
+                    put("domain", domain)
+                    put("service", service)
+                    if (data != null) put("data", data)
+                }.toString()
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                conn.responseCode
+            } catch (_: Exception) {
+                // ignore; next poll refreshes state
+            } finally {
+                conn?.disconnect()
+            }
+            fetchState()
+        }.start()
+    }
+
+    private fun fetchState() {
+        if (!preferences.isConfigured()) {
+            handler.post {
+                onStatesUpdated(unconfiguredData("Configure Home API in Settings"))
+            }
+            return
+        }
+
+        val baseUrl = preferences.getUrl()
+        val token = preferences.getToken()
+
+        if (isFetching) return
+        isFetching = true
+
+        Thread {
+            try {
+                val maxAttempts = 3
+                var attempt = 0
+                var parsed: DashboardData? = null
+                var errorReason = ""
+
+                while (attempt < maxAttempts && parsed == null) {
+                    attempt++
+                    var conn: HttpURLConnection? = null
+                    try {
+                        val url = URL("$baseUrl/api/home/state")
+                        conn = (url.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            setRequestProperty("Authorization", "Bearer $token")
+                            setRequestProperty("Accept", "application/json")
+                            connectTimeout = 8000
+                            readTimeout = 8000
+                        }
+
+                        val responseCode = conn.responseCode
+                        if (responseCode == 200) {
+                            val response = conn.inputStream.bufferedReader().use { it.readText() }
+                            parsed = parseHomeState(JSONObject(response))
+                            hasLoadedOnce = true
+                            break
+                        } else {
+                            errorReason = "HTTP $responseCode"
+                            if (responseCode == 401 || responseCode == 403) {
+                                break
+                            }
+                        }
+                    } catch (_: UnknownHostException) {
+                        errorReason = "No Internet / DNS"
+                    } catch (_: SocketTimeoutException) {
+                        errorReason = "Timeout"
+                    } catch (_: ConnectException) {
+                        errorReason = "Unreachable"
+                    } catch (e: Exception) {
+                        errorReason = e.localizedMessage ?: "Error"
+                    } finally {
+                        conn?.disconnect()
+                    }
+
+                    if (parsed == null && attempt < maxAttempts) {
+                        if (!hasLoadedOnce && attempt == 1) {
+                            handler.post { onStatesUpdated(connectingData()) }
+                        }
+                        try {
+                            Thread.sleep(1500L)
+                        } catch (_: InterruptedException) {
+                            break
+                        }
+                    }
+                }
+
+                val finalData = parsed ?: unconfiguredData(
+                    if (!hasLoadedOnce) "Connecting..." else errorReason.ifEmpty { "Offline" }
+                )
+                handler.post { onStatesUpdated(finalData) }
+            } finally {
+                isFetching = false
+            }
+        }.start()
+    }
+
+    data class ConnectionTestResult(
+        val success: Boolean,
+        val message: String
+    )
+
+    companion object {
+        fun testConnection(rawUrl: String, rawToken: String): ConnectionTestResult {
+            val baseUrl = HomeApiPreferences.normalizeUrl(rawUrl)
+            val token = rawToken.trim()
+            if (baseUrl.isEmpty()) {
+                return ConnectionTestResult(false, "Enter a Home API URL")
+            }
+            if (token.isEmpty()) {
+                return ConnectionTestResult(false, "Enter a Bearer Token")
+            }
+
+            var conn: HttpURLConnection? = null
+            val startMs = System.currentTimeMillis()
+            return try {
+                val url = URL("$baseUrl/api/home/state")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val code = conn.responseCode
+                val elapsedMs = System.currentTimeMillis() - startMs
+                when (code) {
+                    in 200..299 -> ConnectionTestResult(true, "Connected (HTTP $code • ${elapsedMs} ms)")
+                    401, 403 -> ConnectionTestResult(false, "Auth failed (HTTP $code • ${elapsedMs} ms)")
+                    else -> ConnectionTestResult(false, "Unexpected HTTP $code (${elapsedMs} ms)")
+                }
+            } catch (_: UnknownHostException) {
+                ConnectionTestResult(false, "DNS / Host not found")
+            } catch (_: SocketTimeoutException) {
+                ConnectionTestResult(false, "Connection timed out")
+            } catch (_: ConnectException) {
+                ConnectionTestResult(false, "Host unreachable")
+            } catch (e: Exception) {
+                ConnectionTestResult(false, e.localizedMessage ?: "Connection error")
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+        internal fun parseHomeState(root: JSONObject): DashboardData {
+            // 1. Energy / Solar / Battery
+            val energy = root.optJSONObject("energy") ?: JSONObject()
+            val batteryPct = energy.optInt("batteryPct", 0).coerceIn(0, 100)
+            val solarKw = energy.optDouble("solarKw", 0.0)
+            val acLoadW = energy.optInt("acLoadW", 0)
+            val gridPowerKw = energy.optDouble("gridPowerKw", 0.0)
+            val chargingW = energy.optInt("chargingW", 0)
+            val dischargingW = energy.optInt("dischargingW", 0)
+            val batteryKwh = energy.optString("batteryKwh", "—").ifBlank { "—" }
+            val chargeDischargeTime = energy.optString("chargeDischargeTime", "").ifBlank { "—" }
+            val solarTodayKwh = energy.optString("solarTodayKwh", "—").ifBlank { "—" }
+            val forecastToday = energy.optString("forecastToday", "").ifBlank { "—" }
+            val forecastTomorrow = energy.optString("forecastTomorrow", "").ifBlank { "—" }
+
+            val solarKwText = formatNumber(solarKw, 1) + " kW"
+            val solarPct = if (energy.has("batteryPct")) "$batteryPct%" else "—"
+            val solarFooter = "PV $solarKwText • Load ${acLoadW} W • Today $solarTodayKwh"
+
+            val solarRows = buildList {
+                add(HomeDetailRow("Battery Charge", solarPct, highlight = true))
+                add(HomeDetailRow("Live Solar PV", solarKwText, highlight = solarKw > 0.0))
+                add(HomeDetailRow("AC House Load", "$acLoadW W"))
+                add(HomeDetailRow("Grid Power", "${formatNumber(gridPowerKw, 2)} kW"))
+                if (chargingW > 0) add(HomeDetailRow("Battery Charging", "$chargingW W", highlight = true))
+                if (dischargingW > 0) add(HomeDetailRow("Battery Discharging", "$dischargingW W"))
+                add(HomeDetailRow("Battery Energy", batteryKwh))
+                if (chargeDischargeTime != "—") add(HomeDetailRow("Est. Time", chargeDischargeTime))
+                add(HomeDetailRow("Solar Today", solarTodayKwh))
+                if (forecastToday != "—") add(HomeDetailRow("Solar Forecast Today", forecastToday))
+                if (forecastTomorrow != "—") add(HomeDetailRow("Solar Forecast Tomorrow", forecastTomorrow))
+            }
+
+            // 2. Climate & Lights
+            val climateArr = root.optJSONArray("climate")
+            val climateZones = buildList {
+                if (climateArr != null) {
+                    for (i in 0 until climateArr.length()) {
+                        climateArr.optJSONObject(i)?.let { add(it) }
+                    }
+                }
+            }
+            val primaryZone = climateZones.firstOrNull { it.optBoolean("available", true) } ?: climateZones.firstOrNull()
+            val tempMain = if (primaryZone != null && primaryZone.has("currentTempC")) {
+                "${formatNumber(primaryZone.optDouble("currentTempC"), 1)}°C"
+            } else {
+                "—"
+            }
+
+            val lightsArr = root.optJSONArray("lights")
+            val lights = buildList {
+                if (lightsArr != null) {
+                    for (i in 0 until lightsArr.length()) {
+                        val obj = lightsArr.optJSONObject(i) ?: continue
+                        val entityId = obj.optString("entityId", "")
+                        if (entityId.isEmpty()) continue
+                        val isOn = obj.optBoolean("isOn", false)
+                        val brightness = if (isOn && obj.optBoolean("supportsDimming", false)) {
+                            obj.optInt("brightnessPct", -1).takeIf { it in 1..100 }
+                        } else null
+                        add(
+                            HomeLightItem(
+                                entityId = entityId,
+                                name = obj.optString("name", entityId),
+                                room = obj.optString("room", ""),
+                                isOn = isOn,
+                                brightnessPct = brightness,
+                                available = obj.optBoolean("available", true)
+                            )
+                        )
+                    }
+                }
+            }
+            val lightsOnCount = lights.count { it.isOn }
+            val otherZonesSummary = climateZones.drop(1).take(2).joinToString(" • ") { zone ->
+                val name = zone.optString("name", "")
+                val t = if (zone.has("currentTempC")) "${formatNumber(zone.optDouble("currentTempC"), 1)}°C" else "—"
+                "$name $t"
+            }
+            val tempFooter = listOfNotNull(
+                otherZonesSummary.takeIf { it.isNotBlank() },
+                "Lights $lightsOnCount On"
+            ).joinToString(" • ")
+
+            val climateRows = buildList {
+                climateZones.forEach { zone ->
+                    val name = zone.optString("name", zone.optString("entityId", "Zone"))
+                    val cur = if (zone.has("currentTempC")) "${formatNumber(zone.optDouble("currentTempC"), 1)}°C" else "—"
+                    val target = if (zone.has("targetTempC")) "${zone.optInt("targetTempC")}°C" else null
+                    val mode = zone.optString("mode", "").takeIf { it.isNotBlank() }
+                    val details = listOfNotNull(
+                        cur,
+                        target?.let { "Target $it" },
+                        mode?.replaceFirstChar { it.uppercase() }
+                    ).joinToString(" • ")
+                    add(HomeDetailRow(name, details, highlight = zone == primaryZone))
+                }
+            }
+
+            // 3. EV
+            val ev = root.optJSONObject("ev") ?: JSONObject()
+            val evSoc = ev.optInt("socPct", 0).coerceIn(0, 100)
+            val evPct = if (ev.has("socPct")) "$evSoc%" else "—"
+            val rangeKm = ev.optInt("rangeKm", 0)
+            val pluggedIn = ev.optBoolean("pluggedIn", false)
+            val charging = ev.optBoolean("charging", false)
+            val chargeStatus = when {
+                charging -> "Charging"
+                pluggedIn -> "Plugged In"
+                else -> "Unplugged"
+            }
+            val evFooter = "Range $rangeKm km • $chargeStatus"
+            val evRows = buildList {
+                ev.optString("model", "").takeIf { it.isNotBlank() }?.let {
+                    add(HomeDetailRow("Vehicle", it))
+                }
+                add(HomeDetailRow("Battery", evPct, highlight = true))
+                add(HomeDetailRow("Estimated Range", "$rangeKm km"))
+                add(HomeDetailRow("Charging Status", chargeStatus, highlight = charging))
+                if (ev.has("chargeLimitPct")) {
+                    add(HomeDetailRow("Charge Limit", "${ev.optInt("chargeLimitPct")}%"))
+                }
+                add(HomeDetailRow("Wallbox Connected", if (ev.optBoolean("wallboxConnected", false)) "Yes" else "No"))
+                add(HomeDetailRow("Climate Preheat", if (ev.optBoolean("preheatOn", false)) "On" else "Off"))
+            }
+
+            // 4. Meta: Weather & Doorbell
+            val meta = root.optJSONObject("meta") ?: JSONObject()
+            val weatherCond = meta.optString("weather", "")
+            val weatherEmoji = weatherEmoji(weatherCond)
+            val weatherText = if (meta.has("weatherTempC")) {
+                "$weatherEmoji ${formatNumber(meta.optDouble("weatherTempC"), 1).removeSuffix(".0")}°C"
+            } else {
+                "☁️ —"
+            }
+            val rings = meta.optInt("doorbellRings", 0)
+            val lastRing = meta.optString("doorbellLastTime", "").ifBlank { "No recent rings" }
+            val syncedAt = root.optString("syncedAt", "").ifBlank { "—" }
+
+            val doorbellMain = if (rings > 0) "$rings Rings" else "Quiet"
+            val doorbellFooter = "$weatherText • Last: $lastRing"
+            val doorbellRows = buildList {
+                add(HomeDetailRow("Doorbell Rings Today", rings.toString(), highlight = rings > 0))
+                add(HomeDetailRow("Last Ring", lastRing))
+                add(HomeDetailRow("Weather", "${weatherCond.replaceFirstChar { it.uppercase() }} ($weatherText)"))
+                add(HomeDetailRow("Last Synced", syncedAt))
+            }
+
+            return DashboardData(
+                solarPct = solarPct,
+                solarProgress = batteryPct,
+                solarFooter = solarFooter,
+                tempMain = tempMain,
+                tempFooter = tempFooter,
+                evPct = evPct,
+                evProgress = evSoc,
+                evFooter = evFooter,
+                doorbellMain = doorbellMain,
+                doorbellProgress = if (rings > 0) 100 else 0,
+                doorbellFooter = doorbellFooter,
+                weatherText = weatherText,
+                details = SmartHomeDetails(
+                    solarRows = solarRows,
+                    climateRows = climateRows,
+                    lights = lights,
+                    evRows = evRows,
+                    doorbellRows = doorbellRows,
+                    lightsOnCount = lightsOnCount
+                )
+            )
+        }
+
+        private fun weatherEmoji(condition: String): String = when (condition.lowercase(Locale.US)) {
+            "sunny", "clear-night" -> "☀️"
+            "rainy", "pouring" -> "🌧️"
+            "cloudy" -> "☁️"
+            "partlycloudy" -> "⛅"
+            "snowy" -> "❄️"
+            "windy" -> "🌬️"
+            "fog", "foggy" -> "🌫️"
+            else -> "☁️"
+        }
+
+        private fun formatNumber(value: Double, decimals: Int): String {
+            val s = String.format(Locale.US, "%.${decimals}f", value)
+            return if (s.endsWith(".0")) s.substringBefore(".0") else s
+        }
+
+        private fun connectingData() = DashboardData(
+            solarPct = "...",
+            solarProgress = 0,
+            solarFooter = "Connecting...",
+            tempMain = "...",
+            tempFooter = "Connecting...",
+            evPct = "...",
+            evProgress = 0,
+            evFooter = "Connecting...",
+            doorbellMain = "...",
+            doorbellProgress = 0,
+            doorbellFooter = "Connecting...",
+            weatherText = "☁️ —"
+        )
+
+        private fun unconfiguredData(statusMsg: String) = DashboardData(
+            solarPct = "—",
+            solarProgress = 0,
+            solarFooter = statusMsg,
+            tempMain = "—",
+            tempFooter = statusMsg,
+            evPct = "—",
+            evProgress = 0,
+            evFooter = statusMsg,
+            doorbellMain = "—",
+            doorbellProgress = 0,
+            doorbellFooter = statusMsg,
+            weatherText = "☁️ —"
+        )
+    }
+}

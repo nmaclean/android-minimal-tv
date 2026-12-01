@@ -33,7 +33,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,10 +41,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.DashboardData
-import com.nmaclean.minimaltv.HaDetailRow
-import com.nmaclean.minimaltv.HaLightItem
+import com.nmaclean.minimaltv.HomeDetailRow
+import com.nmaclean.minimaltv.HomeLightItem
 import com.nmaclean.minimaltv.ui.components.HaMetricCard
-import com.nmaclean.minimaltv.ui.components.HaPhonesCard
 import com.nmaclean.minimaltv.ui.components.metricCards
 import com.nmaclean.minimaltv.ui.theme.LiveClockHeader
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
@@ -57,19 +55,19 @@ private enum class SmartHomeDetailKind(val title: String) {
     SOLAR("Solar & Battery Details"),
     CLIMATE_LIGHTS("Climate & Lights"),
     EV("Kia EV3 & Charger Details"),
-    PHONES("Phones & Presence")
+    DOORBELL("Doorbell & Weather")
 }
 
 /**
- * Full-size Home Assistant dashboard in the midnight-cyan style (2×2 focusable slate cards)
- * with click-through detail modals and live light toggling.
+ * Full-size Smart Home dashboard backed by Home API (`maclean-home-bff`),
+ * with 2×2 focusable cards, drill-down detail modals, and live light/plug toggles.
  */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
 @Composable
 fun SmartHomeScreen(
     dashboard: DashboardData,
-    haConfigured: Boolean,
-    onToggleLight: (String) -> Unit = {},
+    homeApiConfigured: Boolean,
+    onToggleLight: (HomeLightItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
@@ -97,7 +95,7 @@ fun SmartHomeScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = if (haConfigured) "Home Assistant • Select any card for details & controls" else "Home Assistant is not configured",
+                        text = if (homeApiConfigured) "Home API • Select any card for details & controls" else "Home API is not configured",
                         color = colors.textSecondary,
                         fontSize = 14.sp
                     )
@@ -111,6 +109,7 @@ fun SmartHomeScreen(
             val solarExtra = remember(dashboard.details.solarRows) { dashboard.details.solarRows.take(3) }
             val climateExtra = remember(dashboard.details.climateRows) { dashboard.details.climateRows.take(3) }
             val evExtra = remember(dashboard.details.evRows) { dashboard.details.evRows.take(3) }
+            val doorbellExtra = remember(dashboard.details.doorbellRows) { dashboard.details.doorbellRows.take(3) }
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -171,10 +170,15 @@ fun SmartHomeScreen(
                             .weight(1f)
                             .fillMaxHeight()
                     )
-                    HaPhonesCard(
-                        data = dashboard,
+                    HaMetricCard(
+                        title = metrics[3].title,
+                        value = metrics[3].value,
+                        footer = metrics[3].footer,
+                        progressPercent = metrics[3].progress,
+                        accent = metrics[3].accent,
                         focusable = true,
-                        onClick = { activeDetail = SmartHomeDetailKind.PHONES },
+                        extraRows = doorbellExtra,
+                        onClick = { activeDetail = SmartHomeDetailKind.DOORBELL },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -199,7 +203,7 @@ fun SmartHomeScreen(
 private fun SmartHomeDetailModal(
     kind: SmartHomeDetailKind,
     dashboard: DashboardData,
-    onToggleLight: (String) -> Unit,
+    onToggleLight: (HomeLightItem) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = TvTheme.colors
@@ -212,7 +216,7 @@ private fun SmartHomeDetailModal(
         SmartHomeDetailKind.SOLAR -> dashboard.details.solarRows
         SmartHomeDetailKind.CLIMATE_LIGHTS -> dashboard.details.climateRows
         SmartHomeDetailKind.EV -> dashboard.details.evRows
-        SmartHomeDetailKind.PHONES -> dashboard.details.phoneRows
+        SmartHomeDetailKind.DOORBELL -> dashboard.details.doorbellRows
     }
     val lights = if (kind == SmartHomeDetailKind.CLIMATE_LIGHTS) dashboard.details.lights else emptyList()
 
@@ -264,7 +268,7 @@ private fun SmartHomeDetailModal(
                     if (lights.isNotEmpty()) {
                         item {
                             Text(
-                                text = "LIGHTS (PRESS OK TO TOGGLE)",
+                                text = "LIGHTS & PLUGS (PRESS OK TO TOGGLE)",
                                 color = colors.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -272,12 +276,12 @@ private fun SmartHomeDetailModal(
                             )
                         }
                         items(lights, key = { it.entityId }) { light ->
-                            LightControlRow(light = light, onToggle = { onToggleLight(light.entityId) })
+                            LightControlRow(light = light, onToggle = { onToggleLight(light) })
                         }
                         item {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "TEMPERATURES & WEATHER",
+                                text = "CLIMATE ZONES",
                                 color = colors.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -297,7 +301,7 @@ private fun SmartHomeDetailModal(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
+private fun LightControlRow(light: HomeLightItem, onToggle: () -> Unit) {
     val colors = TvTheme.colors
     var focused by remember { mutableStateOf(false) }
     Row(
@@ -307,18 +311,28 @@ private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .background(if (focused) colors.surfaceElevated else colors.surface)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onToggle)
+            .clickable(enabled = light.available, onClick = onToggle)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = light.name,
-            color = colors.textPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = light.name,
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (light.room.isNotBlank()) {
+                Text(
+                    text = light.room,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        }
         val badgeText = when {
+            !light.available -> "OFFLINE"
             light.isOn && light.brightnessPct != null -> "ON • ${light.brightnessPct}%"
             light.isOn -> "ON"
             else -> "OFF"
@@ -326,12 +340,12 @@ private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (light.isOn) colors.accent else colors.bgBottom)
+                .background(if (light.isOn && light.available) colors.accent else colors.bgBottom)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
             Text(
                 text = badgeText,
-                color = if (light.isOn) colors.onAccent else colors.textSecondary,
+                color = if (light.isOn && light.available) colors.onAccent else colors.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -341,7 +355,7 @@ private fun LightControlRow(light: HaLightItem, onToggle: () -> Unit) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun DetailKeyValueRow(row: HaDetailRow) {
+private fun DetailKeyValueRow(row: HomeDetailRow) {
     val colors = TvTheme.colors
     var focused by remember { mutableStateOf(false) }
     Row(

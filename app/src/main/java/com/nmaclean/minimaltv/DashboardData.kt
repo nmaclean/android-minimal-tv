@@ -3,29 +3,30 @@ package com.nmaclean.minimaltv
 import androidx.compose.runtime.Immutable
 
 @Immutable
-data class HaDetailRow(
+data class HomeDetailRow(
     val label: String,
     val value: String,
     val highlight: Boolean = false
 )
 
 @Immutable
-data class HaLightItem(
+data class HomeLightItem(
     val entityId: String,
     val name: String,
+    val room: String,
     val isOn: Boolean,
-    val brightnessPct: Int? = null
+    val brightnessPct: Int? = null,
+    val available: Boolean = true
 )
 
 @Immutable
 data class SmartHomeDetails(
-    val solarRows: List<HaDetailRow> = emptyList(),
-    val climateRows: List<HaDetailRow> = emptyList(),
-    val lights: List<HaLightItem> = emptyList(),
-    val evRows: List<HaDetailRow> = emptyList(),
-    val phoneRows: List<HaDetailRow> = emptyList(),
-    val lightsOnCount: Int = 0,
-    val pvLiveText: String = "—"
+    val solarRows: List<HomeDetailRow> = emptyList(),
+    val climateRows: List<HomeDetailRow> = emptyList(),
+    val lights: List<HomeLightItem> = emptyList(),
+    val evRows: List<HomeDetailRow> = emptyList(),
+    val doorbellRows: List<HomeDetailRow> = emptyList(),
+    val lightsOnCount: Int = 0
 )
 
 @Immutable
@@ -38,9 +39,9 @@ data class DashboardData(
     val evPct: String,
     val evProgress: Int,
     val evFooter: String,
-    val neilPct: Int,
-    val hyslaPct: Int,
-    val finnPct: Int,
+    val doorbellMain: String,
+    val doorbellProgress: Int,
+    val doorbellFooter: String,
     val weatherText: String,
     val details: SmartHomeDetails = SmartHomeDetails()
 )
