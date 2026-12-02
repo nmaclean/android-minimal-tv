@@ -13,6 +13,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
 import android.Manifest
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -61,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private val dashboardState = mutableStateOf(INITIAL_DASHBOARD)
     private val voiceStatusState = mutableStateOf<String?>(null)
     private val homeApiConfiguredState = mutableStateOf(false)
+    private val showOverlayPermissionDialog = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +86,18 @@ class MainActivity : ComponentActivity() {
         homeApiManager = HomeApiManager(homeApiPreferences) { data ->
             dashboardState.value = data
         }
+        if (homeApiPreferences.isConfigured()) {
+            DoorbellOverlayService.start(this)
+            val uiPrefs = getSharedPreferences("minimal_tv_ui_prefs", MODE_PRIVATE)
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                !Settings.canDrawOverlays(this) &&
+                !uiPrefs.getBoolean("overlay_permission_prompted", false)
+            ) {
+                uiPrefs.edit().putBoolean("overlay_permission_prompted", true).apply()
+                showOverlayPermissionDialog.value = true
+            }
+        }
 
         voiceAssistantManager = VoiceAssistantManager(this) { status, show ->
             voiceStatusState.value = if (show) status else null
@@ -89,6 +108,28 @@ class MainActivity : ComponentActivity() {
             val palette by ThemeRepository.palette.collectAsState()
             TvTheme(palette = palette) {
                 MinimalTvShell()
+                if (showOverlayPermissionDialog.value) {
+                    OverlayPermissionDialog(
+                        onOpenSettings = {
+                            showOverlayPermissionDialog.value = false
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                            try {
+                                startActivity(intent)
+                            } catch (_: Exception) {
+                                startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:$packageName")
+                                    )
+                                )
+                            }
+                        },
+                        onDismiss = { showOverlayPermissionDialog.value = false }
+                    )
+                }
             }
         }
     }
@@ -268,6 +309,75 @@ class MainActivity : ComponentActivity() {
                 runCatching {
                     Runtime.getRuntime().exec(arrayOf("su", "-c", "reboot"))
                 }
+            }
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun OverlayPermissionDialog(
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = TvTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .background(
+                    colors.modalBg,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            BasicText(
+                text = "Enable Doorbell Overlay",
+                style = TextStyle(
+                    color = colors.accent,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            BasicText(
+                text = "Doorbell alerts need the \"Display over other apps\" permission so they can appear while watching YouTube or other apps.",
+                style = TextStyle(
+                    color = colors.textPrimary,
+                    fontSize = 14.sp
+                )
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BasicText(
+                    text = "Open Settings",
+                    style = TextStyle(
+                        color = colors.onAccent,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    modifier = Modifier
+                        .background(
+                            colors.accent,
+                            RoundedCornerShape(50)
+                        )
+                        .clickable { onOpenSettings() }
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                )
+                BasicText(
+                    text = "Later",
+                    style = TextStyle(
+                        color = colors.textSecondary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    modifier = Modifier
+                        .background(
+                            colors.surface,
+                            RoundedCornerShape(50)
+                        )
+                        .clickable { onDismiss() }
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                )
             }
         }
     }
