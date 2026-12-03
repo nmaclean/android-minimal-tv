@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +20,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
@@ -141,12 +144,13 @@ class DoorbellOverlayService : Service() {
 
             val title = obj.optString("title", "Front Door").ifBlank { "Front Door" }
             val message = obj.optString("message", "Doorbell pressed").ifBlank { "Doorbell pressed" }
-            mainHandler.post { showOverlay(title, message) }
+            val snapshotUrl = obj.optString("snapshotUrl", "").ifBlank { DEFAULT_SNAPSHOT_URL }
+            mainHandler.post { showOverlay(title, message, snapshotUrl) }
         } catch (_: Exception) {
         }
     }
 
-    private fun showOverlay(title: String, message: String) {
+    private fun showOverlay(title: String, message: String, snapshotUrl: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             return
         }
@@ -154,7 +158,26 @@ class DoorbellOverlayService : Service() {
         mainHandler.removeCallbacks(dismissRunnable)
         removeOverlay()
 
-        val card = buildToastView(title, message)
+        val imageView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(120), dp(68)).apply {
+                marginEnd = dp(14)
+            }
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(8).toFloat())
+                }
+            }
+        }
+        val badgeView = TextView(this).apply {
+            text = "🔔"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setPadding(0, 0, dp(14), 0)
+        }
+
+        val card = buildToastView(title, message, imageView, badgeView)
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -163,7 +186,7 @@ class DoorbellOverlayService : Service() {
         }
 
         val params = WindowManager.LayoutParams(
-            dp(360),
+            dp(380),
             WindowManager.LayoutParams.WRAP_CONTENT,
             layoutType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -180,8 +203,49 @@ class DoorbellOverlayService : Service() {
             wm.addView(card, params)
             activeOverlay = card
             mainHandler.postDelayed(dismissRunnable, TOAST_DURATION_MS)
+            loadSnapshotAsync(snapshotUrl, card, imageView, badgeView)
         } catch (_: Exception) {
             activeOverlay = null
+        }
+    }
+
+    private fun loadSnapshotAsync(
+        snapshotUrl: String,
+        card: View,
+        imageView: ImageView,
+        badgeView: TextView
+    ) {
+        Thread {
+            var conn: HttpURLConnection? = null
+            val bitmap: Bitmap? = try {
+                conn = (URL(snapshotUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                }
+                if (conn.responseCode == 200) {
+                    conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                conn?.disconnect()
+            }
+
+            if (bitmap != null) {
+                mainHandler.post {
+                    if (activeOverlay === card) {
+                        imageView.setImageBitmap(bitmap)
+                        imageView.visibility = View.VISIBLE
+                        badgeView.visibility = View.GONE
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
         }
     }
 
@@ -195,7 +259,12 @@ class DoorbellOverlayService : Service() {
         }
     }
 
-    private fun buildToastView(title: String, message: String): View {
+    private fun buildToastView(
+        title: String,
+        message: String,
+        imageView: ImageView,
+        badgeView: TextView
+    ): View {
         val bg = GradientDrawable().apply {
             setColor(Color.parseColor("#EE121826"))
             cornerRadius = dp(14).toFloat()
@@ -207,12 +276,6 @@ class DoorbellOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
             background = bg
             setPadding(dp(18), dp(14), dp(18), dp(14))
-        }
-
-        val badge = TextView(this).apply {
-            text = "🔔"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            setPadding(0, 0, dp(14), 0)
         }
 
         val textCol = LinearLayout(this).apply {
@@ -234,7 +297,8 @@ class DoorbellOverlayService : Service() {
 
         textCol.addView(titleView)
         textCol.addView(msgView)
-        container.addView(badge)
+        container.addView(imageView)
+        container.addView(badgeView)
         container.addView(textCol)
         return container
     }
@@ -278,6 +342,8 @@ class DoorbellOverlayService : Service() {
         private const val CHANNEL_ID = "doorbell_monitor"
         private const val NOTIFICATION_ID = 4102
         private const val TOAST_DURATION_MS = 8000L
+        private const val DEFAULT_SNAPSHOT_URL =
+            "https://nmaclean.com/nest-camera-bff/api/snapshots/latest/AVPHwEtjRfHlMP5RZnNaS9sBZAksAUz6Li00eubbj96DLdpvIuI_Ry-5uFgCHwEqWqPONifg_OgoZNRSVCRQFhDJsh0WVg?token=nest_ha_9f4c2e8a1b7d3e6f0a5c8b2d4e7f1a3c"
 
         fun start(context: Context) {
             val intent = Intent(context, DoorbellOverlayService::class.java)
