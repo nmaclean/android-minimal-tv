@@ -502,12 +502,14 @@ private fun WebRtcCameraPlayer(
                 pc.addTransceiver('video', { direction: 'recvonly' });
                 pc.createDataChannel('dataSendChannel');
 
+                videoEl.onplaying = () => {
+                  videoEl.style.opacity = '1';
+                  statusEl.style.display = 'none';
+                };
                 pc.ontrack = (ev) => {
                   if (ev.streams && ev.streams[0]) {
                     videoEl.srcObject = ev.streams[0];
                     videoEl.play().catch(() => {});
-                    videoEl.style.opacity = '1';
-                    statusEl.style.display = 'none';
                   }
                 };
                 pc.oniceconnectionstatechange = () => {
