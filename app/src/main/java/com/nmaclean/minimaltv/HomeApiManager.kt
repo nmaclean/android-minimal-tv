@@ -23,6 +23,10 @@ class HomeApiManager(
     private val onStatesUpdated: (DashboardData) -> Unit
 ) {
     private val handler = Handler(Looper.getMainLooper())
+
+    fun getBaseUrl(): String = preferences.getUrl().trimEnd('/')
+
+    fun getToken(): String = preferences.getToken()
     @Volatile
     private var isFetching = false
     private var hasLoadedOnce = false

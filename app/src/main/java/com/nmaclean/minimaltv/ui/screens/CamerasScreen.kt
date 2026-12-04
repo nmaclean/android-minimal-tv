@@ -1,6 +1,10 @@
 package com.nmaclean.minimaltv.ui.screens
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +53,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun CamerasScreen(
     homeApiConfigured: Boolean,
+    bffBaseUrl: String,
+    bffToken: String,
     onLoadCameras: (onResult: (Result<List<CameraItem>>) -> Unit) -> Unit,
     onLoadSnapshot: (snapshotPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
     modifier: Modifier = Modifier
@@ -161,6 +168,8 @@ fun CamerasScreen(
     if (activeCam != null) {
         FullScreenCameraDialog(
             camera = activeCam,
+            bffBaseUrl = bffBaseUrl,
+            bffToken = bffToken,
             onLoadSnapshot = onLoadSnapshot,
             onDismiss = { selectedCamera = null }
         )
@@ -237,18 +246,23 @@ private fun CameraSnapshotCard(
 @Composable
 private fun FullScreenCameraDialog(
     camera: CameraItem,
+    bffBaseUrl: String,
+    bffToken: String,
     onLoadSnapshot: (snapshotPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = TvTheme.colors
+    var isLiveMode by remember { mutableStateOf(true) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(camera.snapshotUrl) {
-        while (true) {
-            onLoadSnapshot(camera.snapshotUrl) { bmp ->
-                if (bmp != null) bitmap = bmp
+    LaunchedEffect(camera.snapshotUrl, isLiveMode) {
+        if (!isLiveMode) {
+            while (true) {
+                onLoadSnapshot(camera.snapshotUrl) { bmp ->
+                    if (bmp != null) bitmap = bmp
+                }
+                delay(3000)
             }
-            delay(3000)
         }
     }
 
@@ -261,21 +275,30 @@ private fun FullScreenCameraDialog(
                 .fillMaxSize()
                 .background(colors.bgBottom)
         ) {
-            val bmp = bitmap
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = camera.name,
-                    contentScale = ContentScale.Fit,
+            if (isLiveMode) {
+                WebRtcCameraPlayer(
+                    cameraId = camera.id,
+                    bffBaseUrl = bffBaseUrl,
+                    bffToken = bffToken,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Loading ${camera.name}…",
-                        color = colors.textSecondary,
-                        fontSize = 18.sp
+                val bmp = bitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = camera.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
                     )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Loading ${camera.name}…",
+                            color = colors.textSecondary,
+                            fontSize = 18.sp
+                        )
+                    }
                 }
             }
 
@@ -293,32 +316,165 @@ private fun FullScreenCameraDialog(
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "${camera.name} • Live (3s)",
+                        text = if (isLiveMode) "${camera.name} • Live" else "${camera.name} • Last Event",
                         color = colors.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                var closeFocused by remember { mutableStateOf(false) }
-                Box(
-                    modifier = Modifier
-                        .focusCyanBorder(isFocused = closeFocused, cornerRadius = 50.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (closeFocused) colors.accent else colors.surface)
-                        .onFocusChanged { closeFocused = it.isFocused }
-                        .clickable { onDismiss() }
-                        .focusable()
-                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Close",
-                        color = if (closeFocused) colors.onAccent else colors.textPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                    CameraModeButton(
+                        label = "Live",
+                        selected = isLiveMode,
+                        onClick = { isLiveMode = true }
+                    )
+                    CameraModeButton(
+                        label = "Last Event",
+                        selected = !isLiveMode,
+                        onClick = { isLiveMode = false }
+                    )
+                    CameraModeButton(
+                        label = "Close",
+                        selected = false,
+                        onClick = onDismiss
                     )
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun CameraModeButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = TvTheme.colors
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .focusCyanBorder(isFocused = focused, cornerRadius = 50.dp)
+            .clip(RoundedCornerShape(50))
+            .background(
+                when {
+                    focused -> colors.accent
+                    selected -> colors.surfaceElevated
+                    else -> colors.surface
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .clickable { onClick() }
+            .focusable()
+            .padding(horizontal = 18.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            color = when {
+                focused -> colors.onAccent
+                selected -> colors.accent
+                else -> colors.textPrimary
+            },
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WebRtcCameraPlayer(
+    cameraId: String,
+    bffBaseUrl: String,
+    bffToken: String,
+    modifier: Modifier = Modifier
+) {
+    val wsUrl = remember(bffBaseUrl, bffToken) {
+        val wsBase = bffBaseUrl
+            .replaceFirst("https://", "wss://")
+            .replaceFirst("http://", "ws://")
+        "$wsBase/api/cameras/ws?token=${android.net.Uri.encode(bffToken)}"
+    }
+    val html = remember(cameraId, wsUrl) {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>
+            html,body { margin:0; padding:0; width:100%; height:100%; background:#0B0F17; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+            video { width:100%; height:100%; object-fit:contain; }
+            #status { position:absolute; color:#94A3B8; font-family:sans-serif; font-size:16px; }
+          </style>
+        </head>
+        <body>
+          <div id="status">Connecting live stream…</div>
+          <video id="v" autoplay playsinline muted></video>
+          <script>
+            const statusEl = document.getElementById('status');
+            const videoEl = document.getElementById('v');
+            const entityId = ${org.json.JSONObject.quote(cameraId)};
+            const ws = new WebSocket(${org.json.JSONObject.quote(wsUrl)});
+            const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+            let sessionId = null;
+
+            pc.ontrack = (ev) => {
+              if (ev.streams && ev.streams[0]) {
+                videoEl.srcObject = ev.streams[0];
+                statusEl.style.display = 'none';
+              }
+            };
+            pc.onicecandidate = (ev) => {
+              if (ev.candidate && sessionId && ws.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'camera/webrtc/candidate', entity_id: entityId, session_id: sessionId, candidate: ev.candidate }));
+              }
+            };
+            ws.onopen = async () => {
+              pc.addTransceiver('video', { direction: 'recvonly' });
+              pc.addTransceiver('audio', { direction: 'recvonly' });
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              ws.send(JSON.stringify({ type: 'camera/webrtc/offer', entity_id: entityId, offer: offer.sdp }));
+            };
+            ws.onmessage = async (msg) => {
+              try {
+                const data = JSON.parse(msg.data);
+                if (data.session_id) sessionId = data.session_id;
+                if (data.type === 'answer' && data.answer) {
+                  await pc.setRemoteDescription({ type: 'answer', sdp: data.answer });
+                } else if (data.type === 'candidate' && data.candidate) {
+                  await pc.addIceCandidate(data.candidate);
+                } else if (data.type === 'error') {
+                  statusEl.textContent = data.message || 'Live stream unavailable';
+                }
+              } catch (e) {}
+            };
+            ws.onerror = () => { statusEl.textContent = 'WebSocket connection failed'; };
+          </script>
+        </body>
+        </html>
+        """.trimIndent()
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                webChromeClient = WebChromeClient()
+                loadDataWithBaseURL(bffBaseUrl, html, "text/html", "utf-8", null)
+            }
+        },
+        onRelease = { webView ->
+            webView.destroy()
+        },
+        modifier = modifier
+    )
 }
