@@ -252,7 +252,7 @@ private fun FullScreenCameraDialog(
     onDismiss: () -> Unit
 ) {
     val colors = TvTheme.colors
-    var isLiveMode by remember { mutableStateOf(true) }
+    var isLiveMode by remember { mutableStateOf(false) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(camera.snapshotUrl, isLiveMode) {
@@ -519,6 +519,11 @@ private fun WebRtcCameraPlayer(
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
+                layoutParams = android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(android.graphics.Color.parseColor("#0B0F17"))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
