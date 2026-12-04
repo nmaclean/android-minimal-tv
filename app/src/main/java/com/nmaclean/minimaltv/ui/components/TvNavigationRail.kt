@@ -87,7 +87,8 @@ fun TvNavigationRail(
                 TvNavDestination.SEARCH,
                 TvNavDestination.APPS,
                 TvNavDestination.INPUTS,
-                TvNavDestination.SMART_HOME
+                TvNavDestination.SMART_HOME,
+                TvNavDestination.CAMERAS
             ).forEach { destination ->
                 RailNavItem(
                     destination = destination,
