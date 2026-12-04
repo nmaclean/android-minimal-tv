@@ -195,6 +195,8 @@ class MainActivity : ComponentActivity() {
                     )
                     TvNavDestination.CAMERAS -> CamerasScreen(
                         homeApiConfigured = homeApiConfiguredState.value,
+                        bffBaseUrl = homeApiManager.getBaseUrl(),
+                        bffToken = homeApiManager.getToken(),
                         onLoadCameras = { cb -> homeApiManager.fetchCameras(cb) },
                         onLoadSnapshot = { path, cb -> homeApiManager.fetchCameraSnapshot(path, cb) }
                     )
