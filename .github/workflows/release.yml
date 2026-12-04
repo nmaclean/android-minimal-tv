@@ -86,7 +86,8 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           APK_PATH=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-          APK_NAME=$(basename "$APK_PATH")
+          APK_NAME="android-minimal-tv-v${VERSION_NAME}.apk"
+          cp "$APK_PATH" "$APK_NAME"
           cat > latest.json <<EOF
           {
             "tag_name": "v${VERSION_NAME}",
@@ -99,7 +100,7 @@ jobs:
           curl -sf -X POST \
             -H "Authorization: Bearer ${UPLOAD_TOKEN}" \
             -F "project=android-minimal-tv" \
-            -F "file=@${APK_PATH}" \
+            -F "file=@${APK_NAME}" \
             https://nmaclean.com/uploader/upload
           curl -sf -X POST \
             -H "Authorization: Bearer ${UPLOAD_TOKEN}" \
