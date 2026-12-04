@@ -394,13 +394,10 @@ private fun WebRtcCameraPlayer(
     bffToken: String,
     modifier: Modifier = Modifier
 ) {
-    val wsUrl = remember(bffBaseUrl, bffToken) {
-        val wsBase = bffBaseUrl
-            .replaceFirst("https://", "wss://")
-            .replaceFirst("http://", "ws://")
-        "$wsBase/api/cameras/ws?token=${android.net.Uri.encode(bffToken)}"
+    val webrtcPostUrl = remember(bffBaseUrl, cameraId) {
+        "${bffBaseUrl.trimEnd('/')}/api/cameras/${android.net.Uri.encode(cameraId)}/webrtc"
     }
-    val html = remember(cameraId, wsUrl) {
+    val html = remember(webrtcPostUrl, bffToken) {
         """
         <!doctype html>
         <html>
@@ -418,13 +415,9 @@ private fun WebRtcCameraPlayer(
           <script>
             const statusEl = document.getElementById('status');
             const videoEl = document.getElementById('v');
-            const entityId = ${org.json.JSONObject.quote(cameraId)};
-            const wsUrl = ${org.json.JSONObject.quote(wsUrl)};
-            let ws = null;
+            const webrtcUrl = ${org.json.JSONObject.quote(webrtcPostUrl)};
+            const authToken = ${org.json.JSONObject.quote(bffToken)};
             let pc = null;
-            let sessionId = null;
-            let msgId = 1;
-            let pendingCandidates = [];
             let reconnectTimer = null;
             let lastTime = -1;
             let staleCount = 0;
@@ -432,10 +425,6 @@ private fun WebRtcCameraPlayer(
             function cleanup() {
               if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
               if (pc) { try { pc.close(); } catch (e) {} pc = null; }
-              if (ws) { try { ws.close(); } catch (e) {} ws = null; }
-              sessionId = null;
-              pendingCandidates = [];
-              msgId = 1;
             }
 
             function scheduleReconnect(msg) {
@@ -445,88 +434,66 @@ private fun WebRtcCameraPlayer(
               reconnectTimer = setTimeout(() => {
                 reconnectTimer = null;
                 connect();
-              }, 2000);
+              }, 2500);
             }
 
-            function sendCandidate(c) {
-              if (ws && ws.readyState === 1 && sessionId) {
-                ws.send(JSON.stringify({
-                  id: ++msgId,
-                  type: 'camera/webrtc/candidate',
-                  entity_id: entityId,
-                  session_id: sessionId,
-                  candidate: c
-                }));
-              }
-            }
-
-            function connect() {
+            async function connect() {
               cleanup();
               lastTime = -1;
               staleCount = 0;
               statusEl.textContent = 'Connecting live stream…';
               statusEl.style.display = 'block';
 
-              ws = new WebSocket(wsUrl);
-              pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-              pc.addTransceiver('video', { direction: 'recvonly' });
-              pc.addTransceiver('audio', { direction: 'recvonly' });
+              try {
+                pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+                pc.addTransceiver('video', { direction: 'recvonly' });
+                pc.addTransceiver('audio', { direction: 'recvonly' });
 
-              pc.ontrack = (ev) => {
-                if (ev.streams && ev.streams[0]) {
-                  videoEl.srcObject = ev.streams[0];
-                  videoEl.play().catch(() => {});
-                  statusEl.style.display = 'none';
-                }
-              };
-              pc.oniceconnectionstatechange = () => {
-                if (!pc) return;
-                if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'closed') {
-                  scheduleReconnect('Stream interrupted, reconnecting…');
-                }
-              };
-              pc.onicecandidate = (ev) => {
-                if (!ev.candidate) return;
-                const c = ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate;
-                if (sessionId) sendCandidate(c);
-                else pendingCandidates.push(c);
-              };
-              ws.onmessage = async (msg) => {
-                try {
-                  const data = JSON.parse(msg.data);
-                  if (data.type === 'bff_ready') {
-                    const offer = await pc.createOffer();
-                    await pc.setLocalDescription(offer);
-                    ws.send(JSON.stringify({
-                      id: 1,
-                      type: 'camera/webrtc/offer',
-                      entity_id: entityId,
-                      offer: offer.sdp
-                    }));
-                  } else if (data.type === 'result') {
-                    if (data.success === false) {
-                      scheduleReconnect((data.error && data.error.message) || 'WebRTC failed, retrying…');
-                    } else if (data.result && data.result.answer) {
-                      await pc.setRemoteDescription({ type: 'answer', sdp: data.result.answer });
-                    }
-                  } else if (data.type === 'event' && data.event) {
-                    const ev = data.event;
-                    if (ev.type === 'session' && ev.session_id) {
-                      sessionId = ev.session_id;
-                      for (const c of pendingCandidates) sendCandidate(c);
-                      pendingCandidates = [];
-                    } else if (ev.type === 'answer' && ev.answer) {
-                      await pc.setRemoteDescription({ type: 'answer', sdp: ev.answer });
-                    } else if (ev.type === 'candidate' && ev.candidate) {
-                      await pc.addIceCandidate(ev.candidate);
-                    }
-                  } else if (data.type === 'error') {
-                    scheduleReconnect(data.message || 'Live stream error, retrying…');
+                pc.ontrack = (ev) => {
+                  if (ev.streams && ev.streams[0]) {
+                    videoEl.srcObject = ev.streams[0];
+                    videoEl.play().catch(() => {});
+                    statusEl.style.display = 'none';
                   }
-                } catch (e) {}
-              };
-              ws.onerror = () => scheduleReconnect('WebSocket error, reconnecting…');
-              ws.onclose = () => scheduleReconnect('Connection closed, reconnecting…');
+                };
+                pc.oniceconnectionstatechange = () => {
+                  if (!pc) return;
+                  if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'closed') {
+                    scheduleReconnect('Stream interrupted, reconnecting…');
+                  }
+                };
+
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+
+                await new Promise((resolve) => {
+                  if (pc.iceGatheringState === 'complete') return resolve();
+                  const timer = setTimeout(resolve, 1500);
+                  pc.onicegatheringstatechange = () => {
+                    if (pc && pc.iceGatheringState === 'complete') {
+                      clearTimeout(timer);
+                      resolve();
+                    }
+                  };
+                });
+
+                const res = await fetch(webrtcUrl, {
+                  method: 'POST',
+                  headers: {
+                    'Authorization': 'Bearer ' + authToken,
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({ offer: pc.localDescription.sdp })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.answer) {
+                  scheduleReconnect((data && data.message) || ('HTTP ' + res.status));
+                  return;
+                }
+                await pc.setRemoteDescription({ type: 'answer', sdp: data.answer });
+              } catch (e) {
+                scheduleReconnect('Live stream error, retrying…');
+              }
             }
 
             setInterval(() => {
