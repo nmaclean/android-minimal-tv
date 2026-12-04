@@ -423,6 +423,8 @@ private fun WebRtcCameraPlayer(
             let ws = null;
             let pc = null;
             let sessionId = null;
+            let msgId = 1;
+            let pendingCandidates = [];
             let reconnectTimer = null;
             let lastTime = -1;
             let staleCount = 0;
@@ -432,6 +434,8 @@ private fun WebRtcCameraPlayer(
               if (pc) { try { pc.close(); } catch (e) {} pc = null; }
               if (ws) { try { ws.close(); } catch (e) {} ws = null; }
               sessionId = null;
+              pendingCandidates = [];
+              msgId = 1;
             }
 
             function scheduleReconnect(msg) {
@@ -444,6 +448,18 @@ private fun WebRtcCameraPlayer(
               }, 2000);
             }
 
+            function sendCandidate(c) {
+              if (ws && ws.readyState === 1 && sessionId) {
+                ws.send(JSON.stringify({
+                  id: ++msgId,
+                  type: 'camera/webrtc/candidate',
+                  entity_id: entityId,
+                  session_id: sessionId,
+                  candidate: c
+                }));
+              }
+            }
+
             function connect() {
               cleanup();
               lastTime = -1;
@@ -453,6 +469,8 @@ private fun WebRtcCameraPlayer(
 
               ws = new WebSocket(wsUrl);
               pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+              pc.addTransceiver('video', { direction: 'recvonly' });
+              pc.addTransceiver('audio', { direction: 'recvonly' });
 
               pc.ontrack = (ev) => {
                 if (ev.streams && ev.streams[0]) {
@@ -468,25 +486,40 @@ private fun WebRtcCameraPlayer(
                 }
               };
               pc.onicecandidate = (ev) => {
-                if (ev.candidate && sessionId && ws && ws.readyState === 1) {
-                  ws.send(JSON.stringify({ type: 'camera/webrtc/candidate', entity_id: entityId, session_id: sessionId, candidate: ev.candidate }));
-                }
-              };
-              ws.onopen = async () => {
-                pc.addTransceiver('video', { direction: 'recvonly' });
-                pc.addTransceiver('audio', { direction: 'recvonly' });
-                const offer = await pc.createOffer();
-                await pc.setLocalDescription(offer);
-                ws.send(JSON.stringify({ type: 'camera/webrtc/offer', entity_id: entityId, offer: offer.sdp }));
+                if (!ev.candidate) return;
+                const c = ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate;
+                if (sessionId) sendCandidate(c);
+                else pendingCandidates.push(c);
               };
               ws.onmessage = async (msg) => {
                 try {
                   const data = JSON.parse(msg.data);
-                  if (data.session_id) sessionId = data.session_id;
-                  if (data.type === 'answer' && data.answer) {
-                    await pc.setRemoteDescription({ type: 'answer', sdp: data.answer });
-                  } else if (data.type === 'candidate' && data.candidate) {
-                    await pc.addIceCandidate(data.candidate);
+                  if (data.type === 'bff_ready') {
+                    const offer = await pc.createOffer();
+                    await pc.setLocalDescription(offer);
+                    ws.send(JSON.stringify({
+                      id: 1,
+                      type: 'camera/webrtc/offer',
+                      entity_id: entityId,
+                      offer: offer.sdp
+                    }));
+                  } else if (data.type === 'result') {
+                    if (data.success === false) {
+                      scheduleReconnect((data.error && data.error.message) || 'WebRTC failed, retrying…');
+                    } else if (data.result && data.result.answer) {
+                      await pc.setRemoteDescription({ type: 'answer', sdp: data.result.answer });
+                    }
+                  } else if (data.type === 'event' && data.event) {
+                    const ev = data.event;
+                    if (ev.type === 'session' && ev.session_id) {
+                      sessionId = ev.session_id;
+                      for (const c of pendingCandidates) sendCandidate(c);
+                      pendingCandidates = [];
+                    } else if (ev.type === 'answer' && ev.answer) {
+                      await pc.setRemoteDescription({ type: 'answer', sdp: ev.answer });
+                    } else if (ev.type === 'candidate' && ev.candidate) {
+                      await pc.addIceCandidate(ev.candidate);
+                    }
                   } else if (data.type === 'error') {
                     scheduleReconnect(data.message || 'Live stream error, retrying…');
                   }
