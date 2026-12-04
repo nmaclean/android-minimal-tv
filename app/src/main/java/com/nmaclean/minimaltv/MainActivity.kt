@@ -43,6 +43,7 @@ import androidx.lifecycle.lifecycleScope
 import com.nmaclean.minimaltv.ui.components.TvNavDestination
 import com.nmaclean.minimaltv.ui.components.TvNavigationRail
 import com.nmaclean.minimaltv.ui.screens.AppsScreen
+import com.nmaclean.minimaltv.ui.screens.CamerasScreen
 import com.nmaclean.minimaltv.ui.screens.InputsScreen
 import com.nmaclean.minimaltv.ui.screens.SearchScreen
 import com.nmaclean.minimaltv.ui.screens.SmartHomeScreen
@@ -191,6 +192,11 @@ class MainActivity : ComponentActivity() {
                         onLoadHistory = { hours, cb -> homeApiManager.fetchHistory(hours, cb) },
                         onLoadSavings = { cb -> homeApiManager.fetchEnergySavings(onResult = cb) },
                         onLoadWatching = { cb -> homeApiManager.fetchWatching(cb) }
+                    )
+                    TvNavDestination.CAMERAS -> CamerasScreen(
+                        homeApiConfigured = homeApiConfiguredState.value,
+                        onLoadCameras = { cb -> homeApiManager.fetchCameras(cb) },
+                        onLoadSnapshot = { path, cb -> homeApiManager.fetchCameraSnapshot(path, cb) }
                     )
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,

@@ -11,6 +11,13 @@ import java.net.UnknownHostException
 import java.util.Locale
 import kotlin.math.roundToInt
 
+data class CameraItem(
+    val id: String,
+    val name: String,
+    val snapshotUrl: String,
+    val latestSnapshotAt: String = ""
+)
+
 class HomeApiManager(
     private val preferences: HomeApiPreferences,
     private val onStatesUpdated: (DashboardData) -> Unit
@@ -121,6 +128,85 @@ class HomeApiManager(
                 conn?.disconnect()
             }
             handler.post { onResult(result) }
+        }.start()
+    }
+
+    fun fetchCameras(onResult: (Result<List<CameraItem>>) -> Unit) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(Result.failure(IllegalStateException("Home API is not configured"))) }
+            return
+        }
+        val baseUrl = preferences.getUrl().trimEnd('/')
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val result = try {
+                val url = URL("$baseUrl/api/cameras")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                }
+                val code = conn.responseCode
+                if (code == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val root = JSONObject(body)
+                    val arr = root.optJSONArray("cameras") ?: org.json.JSONArray()
+                    val list = buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val id = obj.optString("id", "").ifBlank { continue }
+                            val name = obj.optString("name", id)
+                            val snap = obj.optString("snapshotUrl", "/api/cameras/$id/snapshot")
+                            val at = obj.optString("latestSnapshotAt", "")
+                            add(CameraItem(id = id, name = name, snapshotUrl = snap, latestSnapshotAt = at))
+                        }
+                    }
+                    Result.success(list)
+                } else {
+                    Result.failure(IllegalStateException("HTTP $code"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(result) }
+        }.start()
+    }
+
+    fun fetchCameraSnapshot(snapshotPath: String, onResult: (android.graphics.Bitmap?) -> Unit) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(null) }
+            return
+        }
+        val baseUrl = preferences.getUrl().trimEnd('/')
+        val token = preferences.getToken()
+        val fullUrl = if (snapshotPath.startsWith("http")) snapshotPath else "$baseUrl$snapshotPath"
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val bitmap = try {
+                conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    connectTimeout = 6000
+                    readTimeout = 8000
+                }
+                if (conn.responseCode == 200) {
+                    conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(bitmap) }
         }.start()
     }
 
