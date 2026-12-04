@@ -92,7 +92,7 @@ jobs:
             "tag_name": "v${VERSION_NAME}",
             "version_name": "${VERSION_NAME}",
             "asset_name": "${APK_NAME}",
-            "apk_url": "https://nmaclean.com/uploader/files/${APK_NAME}",
+            "apk_url": "https://nmaclean.com/uploader/files/android-minimal-tv/${APK_NAME}",
             "release_notes": "Release v${VERSION_NAME}"
           }
           EOF

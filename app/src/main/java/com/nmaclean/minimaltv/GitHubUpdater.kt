@@ -29,7 +29,7 @@ data class GitHubReleaseInfo(
 )
 
 object GitHubUpdater {
-    private const val LATEST_RELEASE_URL = "https://nmaclean.com/uploader/files/latest.json"
+    private const val LATEST_RELEASE_URL = "https://nmaclean.com/uploader/files/android-minimal-tv/latest.json"
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
     sealed class UpdateCheckResult {
