@@ -474,7 +474,7 @@ private fun WebRtcCameraPlayer(
               reconnectTimer = setTimeout(() => {
                 reconnectTimer = null;
                 connect();
-              }, 2500);
+              }, 15000);
             }
 
             async function connect() {
@@ -537,7 +537,7 @@ private fun WebRtcCameraPlayer(
                 }
                 await pc.setRemoteDescription({ type: 'answer', sdp: data.answer });
               } catch (e) {
-                scheduleReconnect('Live stream error, retrying…');
+                scheduleReconnect('Error: ' + (e && e.message ? e.message : String(e)));
               }
             }
 
