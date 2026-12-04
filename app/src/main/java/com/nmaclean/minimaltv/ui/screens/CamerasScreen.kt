@@ -419,42 +419,97 @@ private fun WebRtcCameraPlayer(
             const statusEl = document.getElementById('status');
             const videoEl = document.getElementById('v');
             const entityId = ${org.json.JSONObject.quote(cameraId)};
-            const ws = new WebSocket(${org.json.JSONObject.quote(wsUrl)});
-            const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+            const wsUrl = ${org.json.JSONObject.quote(wsUrl)};
+            let ws = null;
+            let pc = null;
             let sessionId = null;
+            let reconnectTimer = null;
+            let lastTime = -1;
+            let staleCount = 0;
 
-            pc.ontrack = (ev) => {
-              if (ev.streams && ev.streams[0]) {
-                videoEl.srcObject = ev.streams[0];
-                statusEl.style.display = 'none';
-              }
-            };
-            pc.onicecandidate = (ev) => {
-              if (ev.candidate && sessionId && ws.readyState === 1) {
-                ws.send(JSON.stringify({ type: 'camera/webrtc/candidate', entity_id: entityId, session_id: sessionId, candidate: ev.candidate }));
-              }
-            };
-            ws.onopen = async () => {
-              pc.addTransceiver('video', { direction: 'recvonly' });
-              pc.addTransceiver('audio', { direction: 'recvonly' });
-              const offer = await pc.createOffer();
-              await pc.setLocalDescription(offer);
-              ws.send(JSON.stringify({ type: 'camera/webrtc/offer', entity_id: entityId, offer: offer.sdp }));
-            };
-            ws.onmessage = async (msg) => {
-              try {
-                const data = JSON.parse(msg.data);
-                if (data.session_id) sessionId = data.session_id;
-                if (data.type === 'answer' && data.answer) {
-                  await pc.setRemoteDescription({ type: 'answer', sdp: data.answer });
-                } else if (data.type === 'candidate' && data.candidate) {
-                  await pc.addIceCandidate(data.candidate);
-                } else if (data.type === 'error') {
-                  statusEl.textContent = data.message || 'Live stream unavailable';
+            function cleanup() {
+              if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+              if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+              if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+              sessionId = null;
+            }
+
+            function scheduleReconnect(msg) {
+              if (reconnectTimer) return;
+              statusEl.textContent = msg || 'Reconnecting live stream…';
+              statusEl.style.display = 'block';
+              reconnectTimer = setTimeout(() => {
+                reconnectTimer = null;
+                connect();
+              }, 2000);
+            }
+
+            function connect() {
+              cleanup();
+              lastTime = -1;
+              staleCount = 0;
+              statusEl.textContent = 'Connecting live stream…';
+              statusEl.style.display = 'block';
+
+              ws = new WebSocket(wsUrl);
+              pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+
+              pc.ontrack = (ev) => {
+                if (ev.streams && ev.streams[0]) {
+                  videoEl.srcObject = ev.streams[0];
+                  videoEl.play().catch(() => {});
+                  statusEl.style.display = 'none';
                 }
-              } catch (e) {}
-            };
-            ws.onerror = () => { statusEl.textContent = 'WebSocket connection failed'; };
+              };
+              pc.oniceconnectionstatechange = () => {
+                if (!pc) return;
+                if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'closed') {
+                  scheduleReconnect('Stream interrupted, reconnecting…');
+                }
+              };
+              pc.onicecandidate = (ev) => {
+                if (ev.candidate && sessionId && ws && ws.readyState === 1) {
+                  ws.send(JSON.stringify({ type: 'camera/webrtc/candidate', entity_id: entityId, session_id: sessionId, candidate: ev.candidate }));
+                }
+              };
+              ws.onopen = async () => {
+                pc.addTransceiver('video', { direction: 'recvonly' });
+                pc.addTransceiver('audio', { direction: 'recvonly' });
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                ws.send(JSON.stringify({ type: 'camera/webrtc/offer', entity_id: entityId, offer: offer.sdp }));
+              };
+              ws.onmessage = async (msg) => {
+                try {
+                  const data = JSON.parse(msg.data);
+                  if (data.session_id) sessionId = data.session_id;
+                  if (data.type === 'answer' && data.answer) {
+                    await pc.setRemoteDescription({ type: 'answer', sdp: data.answer });
+                  } else if (data.type === 'candidate' && data.candidate) {
+                    await pc.addIceCandidate(data.candidate);
+                  } else if (data.type === 'error') {
+                    scheduleReconnect(data.message || 'Live stream error, retrying…');
+                  }
+                } catch (e) {}
+              };
+              ws.onerror = () => scheduleReconnect('WebSocket error, reconnecting…');
+              ws.onclose = () => scheduleReconnect('Connection closed, reconnecting…');
+            }
+
+            setInterval(() => {
+              if (!videoEl.srcObject) return;
+              if (videoEl.currentTime === lastTime) {
+                staleCount++;
+                if (staleCount >= 3) {
+                  scheduleReconnect('Stream froze, reconnecting…');
+                }
+              } else {
+                lastTime = videoEl.currentTime;
+                staleCount = 0;
+              }
+            }, 2000);
+
+            connect();
           </script>
         </body>
         </html>
