@@ -29,8 +29,7 @@ data class GitHubReleaseInfo(
 )
 
 object GitHubUpdater {
-    private const val RELEASES_LIST_URL = "https://api.github.com/repos/nmaclean/android-minimal-tv/releases?per_page=20"
-    private const val LATEST_RELEASE_URL = "https://api.github.com/repos/nmaclean/android-minimal-tv/releases/latest"
+    private const val LATEST_RELEASE_URL = "https://nmaclean.com/uploader/files/android-minimal-tv/latest.json"
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
     sealed class UpdateCheckResult {
@@ -43,14 +42,14 @@ object GitHubUpdater {
         return try {
             val (code, bodyText) = httpGetText(LATEST_RELEASE_URL)
             if (code == 404) {
-                return UpdateCheckResult.Error("No published GitHub releases found yet (HTTP 404)")
+                return UpdateCheckResult.Error("No published releases found yet (HTTP 404)")
             }
             if (code !in 200..299) {
-                return UpdateCheckResult.Error("GitHub API error (HTTP $code)")
+                return UpdateCheckResult.Error("Update server error (HTTP $code)")
             }
 
-            val release = parseRelease(JSONObject(bodyText))
-                ?: return UpdateCheckResult.Error("Latest release is missing a version tag or APK asset")
+            val release = parseLatestManifest(JSONObject(bodyText))
+                ?: return UpdateCheckResult.Error("Latest release is missing a version tag or APK URL")
 
             if (SemVer.isNewer(release.tagName, currentVersion)) {
                 UpdateCheckResult.Available(release)
@@ -64,22 +63,31 @@ object GitHubUpdater {
 
     fun fetchReleases(): Result<List<GitHubReleaseInfo>> {
         return try {
-            val (code, bodyText) = httpGetText(RELEASES_LIST_URL)
+            val (code, bodyText) = httpGetText(LATEST_RELEASE_URL)
             if (code !in 200..299) {
-                return Result.failure(IllegalStateException("GitHub API error (HTTP $code)"))
+                return Result.failure(IllegalStateException("Update server error (HTTP $code)"))
             }
-            val array = JSONArray(bodyText)
-            val releases = buildList {
-                for (i in 0 until array.length()) {
-                    val obj = array.optJSONObject(i) ?: continue
-                    if (obj.optBoolean("draft", false)) continue
-                    parseRelease(obj)?.let { add(it) }
-                }
-            }
-            Result.success(releases)
+            val release = parseLatestManifest(JSONObject(bodyText))
+            Result.success(listOfNotNull(release))
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun parseLatestManifest(obj: JSONObject): GitHubReleaseInfo? {
+        val tagName = obj.optString("tag_name", "").trim()
+        val versionName = obj.optString("version_name", tagName.removePrefix("v")).trim()
+        val apkUrl = obj.optString("apk_url", "").trim()
+        val assetName = obj.optString("asset_name", "android-minimal-tv.apk").trim()
+        val notes = obj.optString("release_notes", "").trim()
+        if (tagName.isBlank() || apkUrl.isBlank()) return null
+        return GitHubReleaseInfo(
+            tagName = tagName,
+            versionName = versionName,
+            releaseNotes = notes,
+            apkDownloadUrl = apkUrl,
+            assetName = assetName
+        )
     }
 
     private fun httpGetText(urlStr: String): Pair<Int, String> {

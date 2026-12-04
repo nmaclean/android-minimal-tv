@@ -79,3 +79,30 @@ jobs:
         with:
           files: app/build/outputs/apk/release/*.apk
           generate_release_notes: true
+
+      - name: Upload APK and latest.json to webserver
+        env:
+          UPLOAD_TOKEN: ${{ secrets.UPLOAD_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          APK_PATH=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          APK_NAME=$(basename "$APK_PATH")
+          cat > latest.json <<EOF
+          {
+            "tag_name": "v${VERSION_NAME}",
+            "version_name": "${VERSION_NAME}",
+            "asset_name": "${APK_NAME}",
+            "apk_url": "https://nmaclean.com/uploader/files/android-minimal-tv/${APK_NAME}",
+            "release_notes": "Release v${VERSION_NAME}"
+          }
+          EOF
+          curl -sf -X POST \
+            -H "Authorization: Bearer ${UPLOAD_TOKEN}" \
+            -F "project=android-minimal-tv" \
+            -F "file=@${APK_PATH}" \
+            https://nmaclean.com/uploader/upload
+          curl -sf -X POST \
+            -H "Authorization: Bearer ${UPLOAD_TOKEN}" \
+            -F "project=android-minimal-tv" \
+            -F "file=@latest.json" \
+            https://nmaclean.com/uploader/upload
