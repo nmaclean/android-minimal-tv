@@ -525,14 +525,17 @@ private fun WebRtcCameraPlayer(
                   },
                   body: JSON.stringify({ offer: pc.localDescription.sdp })
                 });
-                const data = await res.json();
+                const text = await res.text();
+                let data = {};
+                try { data = JSON.parse(text); } catch (_) {}
                 if (!res.ok || !data.answer) {
                   if (res.status === 405 || res.status === 404 || res.status === 501) {
                     statusEl.textContent = 'Live stream not supported for this camera';
                     statusEl.style.display = 'block';
                     return;
                   }
-                  scheduleReconnect((data && data.message) || ('HTTP ' + res.status));
+                  const detail = (data && (data.message || data.error)) || text.slice(0, 80);
+                  scheduleReconnect('HTTP ' + res.status + (detail ? ': ' + detail : ''));
                   return;
                 }
                 await pc.setRemoteDescription({ type: 'answer', sdp: data.answer });
