@@ -456,8 +456,8 @@ private fun WebRtcCameraPlayer(
           <meta name="viewport" content="width=device-width,initial-scale=1">
           <style>
             html,body { margin:0; padding:0; width:100%; height:100%; background:#0B0F17; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-            video { width:100%; height:100%; object-fit:contain; }
-            #status { position:absolute; color:#94A3B8; font-family:sans-serif; font-size:16px; }
+            video { width:100%; height:100%; object-fit:contain; opacity:0; transition:opacity 0.25s ease; }
+            #status { position:absolute; color:#94A3B8; font-family:sans-serif; font-size:16px; background:rgba(18,24,38,0.85); padding:10px 18px; border-radius:999px; border:1px solid #253147; }
           </style>
         </head>
         <body>
@@ -476,6 +476,7 @@ private fun WebRtcCameraPlayer(
             function cleanup() {
               if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
               if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+              videoEl.style.opacity = '0';
             }
 
             function scheduleReconnect(msg) {
@@ -497,13 +498,15 @@ private fun WebRtcCameraPlayer(
 
               try {
                 pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-                pc.addTransceiver('video', { direction: 'recvonly' });
                 pc.addTransceiver('audio', { direction: 'recvonly' });
+                pc.addTransceiver('video', { direction: 'recvonly' });
+                pc.createDataChannel('dataSendChannel');
 
                 pc.ontrack = (ev) => {
                   if (ev.streams && ev.streams[0]) {
                     videoEl.srcObject = ev.streams[0];
                     videoEl.play().catch(() => {});
+                    videoEl.style.opacity = '1';
                     statusEl.style.display = 'none';
                   }
                 };
