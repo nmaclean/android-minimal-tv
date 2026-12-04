@@ -5,7 +5,14 @@ import android.graphics.Bitmap
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -254,14 +261,20 @@ private fun FullScreenCameraDialog(
     val colors = TvTheme.colors
     var isLiveMode by remember { mutableStateOf(false) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var loadingSnap by remember { mutableStateOf(true) }
 
     LaunchedEffect(camera.snapshotUrl, isLiveMode) {
+        if (bitmap == null) loadingSnap = true
+        onLoadSnapshot(camera.snapshotUrl) { bmp ->
+            if (bmp != null) bitmap = bmp
+            loadingSnap = false
+        }
         if (!isLiveMode) {
             while (true) {
+                delay(3000)
                 onLoadSnapshot(camera.snapshotUrl) { bmp ->
                     if (bmp != null) bitmap = bmp
                 }
-                delay(3000)
             }
         }
     }
@@ -291,13 +304,40 @@ private fun FullScreenCameraDialog(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
-                } else {
+                }
+                if (loadingSnap || bmp == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "Loading ${camera.name}…",
-                            color = colors.textSecondary,
-                            fontSize = 18.sp
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (loadingSnap) {
+                                val transition = rememberInfiniteTransition(label = "snapSpin")
+                                val angle by transition.animateFloat(
+                                    initialValue = 0f,
+                                    targetValue = 360f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(900, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Restart
+                                    ),
+                                    label = "angle"
+                                )
+                                Canvas(modifier = Modifier.height(36.dp).aspectRatio(1f)) {
+                                    drawArc(
+                                        color = colors.accent,
+                                        startAngle = angle,
+                                        sweepAngle = 270f,
+                                        useCenter = false,
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx())
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (loadingSnap) "Loading ${camera.name}…" else "Snapshot unavailable",
+                                color = colors.textSecondary,
+                                fontSize = 16.sp
+                            )
+                        }
                     }
                 }
             }
@@ -487,6 +527,11 @@ private fun WebRtcCameraPlayer(
                 });
                 const data = await res.json();
                 if (!res.ok || !data.answer) {
+                  if (res.status === 405 || res.status === 404 || res.status === 501) {
+                    statusEl.textContent = 'Live stream not supported for this camera';
+                    statusEl.style.display = 'block';
+                    return;
+                  }
                   scheduleReconnect((data && data.message) || ('HTTP ' + res.status));
                   return;
                 }
