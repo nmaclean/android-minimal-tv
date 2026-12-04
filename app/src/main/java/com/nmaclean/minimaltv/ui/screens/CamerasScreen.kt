@@ -35,11 +35,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.CameraItem
 import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -54,6 +57,7 @@ fun CamerasScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
+    var selectedCamera by remember { mutableStateOf<CameraItem?>(null) }
 
     LaunchedEffect(homeApiConfigured, refreshTick) {
         if (!homeApiConfigured) {
@@ -144,12 +148,22 @@ fun CamerasScreen(
                         CameraSnapshotCard(
                             camera = cam,
                             refreshTick = refreshTick,
-                            onLoadSnapshot = onLoadSnapshot
+                            onLoadSnapshot = onLoadSnapshot,
+                            onClick = { selectedCamera = cam }
                         )
                     }
                 }
             }
         }
+    }
+
+    val activeCam = selectedCamera
+    if (activeCam != null) {
+        FullScreenCameraDialog(
+            camera = activeCam,
+            onLoadSnapshot = onLoadSnapshot,
+            onDismiss = { selectedCamera = null }
+        )
     }
 }
 
@@ -158,7 +172,8 @@ fun CamerasScreen(
 private fun CameraSnapshotCard(
     camera: CameraItem,
     refreshTick: Int,
-    onLoadSnapshot: (snapshotPath: String, onResult: (Bitmap?) -> Unit) -> Unit
+    onLoadSnapshot: (snapshotPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
+    onClick: () -> Unit
 ) {
     val colors = TvTheme.colors
     var focused by remember { mutableStateOf(false) }
@@ -180,6 +195,7 @@ private fun CameraSnapshotCard(
             .clip(RoundedCornerShape(14.dp))
             .background(if (focused) colors.surfaceElevated else colors.surface)
             .onFocusChanged { focused = it.isFocused }
+            .clickable { onClick() }
             .focusable()
             .padding(14.dp)
     ) {
@@ -214,5 +230,95 @@ private fun CameraSnapshotCard(
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold
         )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun FullScreenCameraDialog(
+    camera: CameraItem,
+    onLoadSnapshot: (snapshotPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = TvTheme.colors
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(camera.snapshotUrl) {
+        while (true) {
+            onLoadSnapshot(camera.snapshotUrl) { bmp ->
+                if (bmp != null) bitmap = bmp
+            }
+            delay(3000)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.bgBottom)
+        ) {
+            val bmp = bitmap
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = camera.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Loading ${camera.name}…",
+                        color = colors.textSecondary,
+                        fontSize = 18.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.scrim)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "${camera.name} • Live (3s)",
+                        color = colors.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                var closeFocused by remember { mutableStateOf(false) }
+                Box(
+                    modifier = Modifier
+                        .focusCyanBorder(isFocused = closeFocused, cornerRadius = 50.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (closeFocused) colors.accent else colors.surface)
+                        .onFocusChanged { closeFocused = it.isFocused }
+                        .clickable { onDismiss() }
+                        .focusable()
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "Close",
+                        color = if (closeFocused) colors.onAccent else colors.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
     }
 }
