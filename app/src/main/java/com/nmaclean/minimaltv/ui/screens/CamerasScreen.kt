@@ -246,6 +246,14 @@ private fun CameraSnapshotCard(
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold
         )
+        if (camera.latestSnapshotAt.isNotBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Last event: ${formatCameraTimestamp(camera.latestSnapshotAt)}",
+                color = colors.textSecondary,
+                fontSize = 12.sp
+            )
+        }
     }
 }
 
@@ -355,8 +363,11 @@ private fun FullScreenCameraDialog(
                         .background(colors.scrim)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
+                    val timeLabel = if (camera.latestSnapshotAt.isNotBlank()) {
+                        " (${formatCameraTimestamp(camera.latestSnapshotAt)})"
+                    } else ""
                     Text(
-                        text = if (isLiveMode) "${camera.name} • Live" else "${camera.name} • Last Event",
+                        text = if (isLiveMode) "${camera.name} • Live" else "${camera.name} • Last Event$timeLabel",
                         color = colors.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
@@ -585,4 +596,39 @@ private fun WebRtcCameraPlayer(
         },
         modifier = modifier
     )
+}
+
+private fun formatCameraTimestamp(iso: String): String {
+    val trimmed = iso.trim()
+    if (trimmed.isEmpty()) return ""
+    val normalized = trimmed.replace(Regex("(\\.\\d{3})\\d+"), "$1")
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'"
+    )
+    var millis: Long? = null
+    for (pattern in patterns) {
+        try {
+            val sdf = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            val date = sdf.parse(normalized)
+            if (date != null) {
+                millis = date.time
+                break
+            }
+        } catch (_: Exception) {
+        }
+    }
+    if (millis == null) return iso
+    val cal = java.util.Calendar.getInstance()
+    val todayYear = cal.get(java.util.Calendar.YEAR)
+    val todayDay = cal.get(java.util.Calendar.DAY_OF_YEAR)
+    cal.timeInMillis = millis
+    val isToday = cal.get(java.util.Calendar.YEAR) == todayYear &&
+        cal.get(java.util.Calendar.DAY_OF_YEAR) == todayDay
+    val outPattern = if (isToday) "HH:mm" else "MMM d, HH:mm"
+    return java.text.SimpleDateFormat(outPattern, java.util.Locale.getDefault()).format(java.util.Date(millis))
 }
