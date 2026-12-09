@@ -19,6 +19,15 @@ data class TvInputEntry(
 
 object TvInputRepository {
 
+    fun hasHdmiInputs(context: Context): Boolean {
+        val manager = context.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return false
+        val rawList = runCatching { manager.tvInputList }.getOrNull().orEmpty()
+        return rawList.any { info ->
+            info.type == TvInputInfo.TYPE_HDMI &&
+                !runCatching { info.isHidden(context) }.getOrDefault(false)
+        }
+    }
+
     fun loadInputs(context: Context): List<TvInputEntry> {
         val manager = context.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
         val rawList = runCatching { manager.tvInputList }.getOrNull().orEmpty()

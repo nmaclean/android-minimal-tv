@@ -56,6 +56,7 @@ enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
 fun TvNavigationRail(
     selectedDestination: TvNavDestination,
     onSelectDestination: (TvNavDestination) -> Unit,
+    showInputs: Boolean = true,
     showSmartHome: Boolean = true,
     showCameras: Boolean = true,
     modifier: Modifier = Modifier
@@ -86,7 +87,7 @@ fun TvNavigationRail(
             buildList {
                 add(TvNavDestination.SEARCH)
                 add(TvNavDestination.APPS)
-                add(TvNavDestination.INPUTS)
+                if (showInputs) add(TvNavDestination.INPUTS)
                 if (showSmartHome) add(TvNavDestination.SMART_HOME)
                 if (showCameras) add(TvNavDestination.CAMERAS)
             }.forEach { destination ->
