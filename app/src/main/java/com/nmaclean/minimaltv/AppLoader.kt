@@ -16,28 +16,27 @@ data class AppEntry(
 )
 
 class AppLoader(private val packageManager: PackageManager) {
-    private val allowedVideoPackages = setOf(
-        "org.jellyfin.androidtv",
-        "com.google.android.youtube.tv",
-        "com.netflix.ninja",
-        "com.amazon.amazonvideo.livingroom",
-        "com.disney.disneyplus",
-        "com.apple.atve.sony.appletv",
-        "com.bbc.iplayer.androidtv",
-        "com.plexapp.android",
-        "org.xbmc.kodi",
-        "com.videolan.vlc",
-        "com.nmaclean.tvheadend"
-    )
+    fun loadInstalledApps(
+        allowedPackages: List<String> = DashboardAppsPreferences.DEFAULT_PACKAGES
+    ): List<AppEntry> {
+        val allowedSet = allowedPackages.toSet()
+        val appsMap = queryLaunchableApps { pkg -> pkg in allowedSet }
 
-    private val preferredAppOrder = listOf(
-        "com.nmaclean.tvheadend",
-        "com.google.android.youtube.tv",
-        "org.jellyfin.androidtv",
-        "com.amazon.amazonvideo.livingroom"
-    )
+        return appsMap.values.sortedWith(compareBy(
+            { entry ->
+                val index = allowedPackages.indexOf(entry.packageName)
+                if (index != -1) index else Int.MAX_VALUE
+            },
+            { it.label }
+        ))
+    }
 
-    fun loadInstalledApps(): List<AppEntry> {
+    fun loadAllInstalledApps(excludePackage: String? = null): List<AppEntry> {
+        val appsMap = queryLaunchableApps { pkg -> pkg != excludePackage }
+        return appsMap.values.sortedBy { it.label.lowercase() }
+    }
+
+    private fun queryLaunchableApps(includePackage: (String) -> Boolean): Map<String, AppEntry> {
         val pm = packageManager
         val appsMap = mutableMapOf<String, AppEntry>()
 
@@ -55,7 +54,7 @@ class AppLoader(private val packageManager: PackageManager) {
 
         for (info in combined) {
             val pkg = info.activityInfo.packageName
-            if (allowedVideoPackages.contains(pkg) && !appsMap.containsKey(pkg)) {
+            if (includePackage(pkg) && !appsMap.containsKey(pkg)) {
                 try {
                     val appInfo = pm.getApplicationInfo(pkg, PackageManager.GET_META_DATA)
                     val label = pm.getApplicationLabel(appInfo).toString()
@@ -74,13 +73,7 @@ class AppLoader(private val packageManager: PackageManager) {
             }
         }
 
-        return appsMap.values.sortedWith(compareBy(
-            { entry ->
-                val index = preferredAppOrder.indexOf(entry.packageName)
-                if (index != -1) index else Int.MAX_VALUE
-            },
-            { it.label }
-        ))
+        return appsMap
     }
 
     fun launchApp(context: Context, packageName: String) {

@@ -79,6 +79,7 @@ import java.util.concurrent.Executors
 private enum class SettingsPage {
     HUB,
     GENERAL,
+    DASHBOARD_APPS,
     HOME_API
 }
 
@@ -155,10 +156,12 @@ class SettingsActivity : ComponentActivity() {
         when (page) {
             SettingsPage.HUB -> SettingsHubScreen(
                 onOpenGeneral = { page = SettingsPage.GENERAL },
+                onOpenDashboardApps = { page = SettingsPage.DASHBOARD_APPS },
                 onOpenHomeApi = { page = SettingsPage.HOME_API },
                 onOpenUpdates = { UpdatePromptDialog(this@SettingsActivity).show() }
             )
             SettingsPage.GENERAL -> GeneralSettingsScreen()
+            SettingsPage.DASHBOARD_APPS -> DashboardAppsSettingsScreen()
             SettingsPage.HOME_API -> HomeApiSettingsScreen()
         }
     }
@@ -167,6 +170,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun SettingsHubScreen(
         onOpenGeneral: () -> Unit,
+        onOpenDashboardApps: () -> Unit,
         onOpenHomeApi: () -> Unit,
         onOpenUpdates: () -> Unit
     ) {
@@ -178,6 +182,12 @@ class SettingsActivity : ComponentActivity() {
                     subtitle = "App theme, system settings, network, TV inputs & permissions",
                     iconRes = R.drawable.ic_nav_settings,
                     onClick = onOpenGeneral
+                ),
+                SettingsHubOption(
+                    title = "Dashboard Apps",
+                    subtitle = "Add, remove, and reorder apps on the home dashboard",
+                    iconRes = R.drawable.ic_nav_apps,
+                    onClick = onOpenDashboardApps
                 ),
                 SettingsHubOption(
                     title = "Home API",
@@ -493,6 +503,205 @@ class SettingsActivity : ComponentActivity() {
                 .background(color)
                 .border(1.dp, borderColor, CircleShape)
         )
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    private fun DashboardAppsSettingsScreen() {
+        val colors = TvTheme.colors
+        val appsPrefs = remember { DashboardAppsPreferences(this@SettingsActivity) }
+        var enabledPackages by remember { mutableStateOf(appsPrefs.getDashboardPackages()) }
+        var installedApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+        var isLoading by remember { mutableStateOf(true) }
+
+        LaunchedEffect(Unit) {
+            ioExecutor.execute {
+                val loaded = AppLoader(packageManager).loadAllInstalledApps(excludePackage = packageName)
+                runOnUiThread {
+                    installedApps = loaded
+                    isLoading = false
+                }
+            }
+        }
+
+        val installedByPkg = remember(installedApps) { installedApps.associateBy { it.packageName } }
+        val enabledApps = remember(enabledPackages, installedByPkg) {
+            enabledPackages.mapNotNull { pkg -> installedByPkg[pkg] }
+        }
+        val availableApps = remember(enabledPackages, installedApps) {
+            val enabledSet = enabledPackages.toSet()
+            installedApps.filter { it.packageName !in enabledSet }
+        }
+
+        fun updateEnabled(next: List<String>) {
+            enabledPackages = next
+            appsPrefs.saveDashboardPackages(next)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.bgTop)
+                .padding(
+                    horizontal = MidnightCyanTokens.OverscanHorizontal,
+                    vertical = MidnightCyanTokens.OverscanVertical
+                )
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsHeader(
+                    title = "Dashboard Apps",
+                    subtitle = "Add, remove, and reorder apps shown on the home dashboard"
+                )
+                TvPillButton(
+                    label = "Reset Default",
+                    selected = false,
+                    onClick = {
+                        appsPrefs.resetToDefault()
+                        enabledPackages = appsPrefs.getDashboardPackages()
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            if (isLoading) {
+                Text(
+                    text = "Loading installed applications...",
+                    color = colors.textSecondary,
+                    fontSize = 15.sp
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp, start = 4.dp, end = 4.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusRestorer()
+                ) {
+                    item { SectionLabel("DASHBOARD ORDER (${enabledApps.size})") }
+                    if (enabledApps.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No apps selected. Add apps from the list below.",
+                                color = colors.textSecondary,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    } else {
+                        items(enabledApps.size, key = { idx -> "enabled_${enabledApps[idx].packageName}" }) { index ->
+                            val app = enabledApps[index]
+                            DashboardEnabledAppRow(
+                                position = index + 1,
+                                app = app,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < enabledApps.lastIndex,
+                                onMoveUp = { updateEnabled(DashboardAppsPreferences.moveUp(enabledPackages, app.packageName)) },
+                                onMoveDown = { updateEnabled(DashboardAppsPreferences.moveDown(enabledPackages, app.packageName)) },
+                                onRemove = { updateEnabled(DashboardAppsPreferences.togglePackage(enabledPackages, app.packageName)) }
+                            )
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SectionLabel("AVAILABLE APPS (${availableApps.size})")
+                    }
+                    items(availableApps, key = { "avail_${it.packageName}" }) { app ->
+                        DashboardAvailableAppRow(
+                            app = app,
+                            onAdd = { updateEnabled(DashboardAppsPreferences.togglePackage(enabledPackages, app.packageName)) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun DashboardEnabledAppRow(
+        position: Int,
+        app: AppEntry,
+        canMoveUp: Boolean,
+        canMoveDown: Boolean,
+        onMoveUp: () -> Unit,
+        onMoveDown: () -> Unit,
+        onRemove: () -> Unit
+    ) {
+        val colors = TvTheme.colors
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MidnightCyanTokens.CardCornerRadius))
+                .background(colors.surface)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "$position.",
+                color = colors.accent,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(30.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app.label,
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = app.packageName,
+                    color = colors.textMuted,
+                    fontSize = 12.sp
+                )
+            }
+            if (canMoveUp) {
+                TvPillButton(label = "▲", selected = false, onClick = onMoveUp)
+            }
+            if (canMoveDown) {
+                TvPillButton(label = "▼", selected = false, onClick = onMoveDown)
+            }
+            TvPillButton(label = "Remove", selected = false, onClick = onRemove)
+        }
+    }
+
+    @Composable
+    private fun DashboardAvailableAppRow(
+        app: AppEntry,
+        onAdd: () -> Unit
+    ) {
+        val colors = TvTheme.colors
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MidnightCyanTokens.CardCornerRadius))
+                .background(colors.surface)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app.label,
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = app.packageName,
+                    color = colors.textMuted,
+                    fontSize = 12.sp
+                )
+            }
+            TvPillButton(label = "+ Add", selected = false, onClick = onAdd)
+        }
     }
 
     @OptIn(ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
