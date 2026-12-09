@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     private val appsState = mutableStateOf<List<AppEntry>>(emptyList())
     private val inputsState = mutableStateOf<List<TvInputEntry>>(emptyList())
+    private val hasHdmiInputsState = mutableStateOf(false)
     private val dashboardState = mutableStateOf(INITIAL_DASHBOARD)
     private val voiceStatusState = mutableStateOf<String?>(null)
     private val homeApiConfiguredState = mutableStateOf(false)
@@ -145,10 +146,13 @@ class MainActivity : ComponentActivity() {
         val dashboard by dashboardState
         val voiceStatus by voiceStatusState
         val homeApiConfigured by homeApiConfiguredState
+        val hasHdmiInputs by hasHdmiInputsState
         val featureFlags by FeatureRepository.flags.collectAsState()
 
-        LaunchedEffect(featureFlags) {
-            if (destination == TvNavDestination.SMART_HOME && !featureFlags.homeEnabled) {
+        LaunchedEffect(featureFlags, hasHdmiInputs) {
+            if (destination == TvNavDestination.INPUTS && !hasHdmiInputs) {
+                destination = TvNavDestination.APPS
+            } else if (destination == TvNavDestination.SMART_HOME && !featureFlags.homeEnabled) {
                 destination = TvNavDestination.APPS
             } else if (destination == TvNavDestination.CAMERAS && !featureFlags.camerasEnabled) {
                 destination = TvNavDestination.APPS
@@ -224,6 +228,7 @@ class MainActivity : ComponentActivity() {
                 onSelectDestination = { dest ->
                     if (dest == TvNavDestination.SETTINGS) openConfig() else destination = dest
                 },
+                showInputs = hasHdmiInputs,
                 showSmartHome = featureFlags.homeEnabled,
                 showCameras = featureFlags.camerasEnabled,
                 modifier = Modifier.align(Alignment.CenterStart)
@@ -250,12 +255,17 @@ class MainActivity : ComponentActivity() {
 
     private fun loadAppsAsync() {
         lifecycleScope.launch {
-            val (loadedApps, loadedInputs) = withContext(Dispatchers.IO) {
+            val (loadedApps, loadedInputs, hasHdmi) = withContext(Dispatchers.IO) {
                 val allowedPackages = DashboardAppsPreferences(this@MainActivity).getDashboardPackages()
-                appLoader.loadInstalledApps(allowedPackages) to TvInputRepository.loadInputs(this@MainActivity)
+                Triple(
+                    appLoader.loadInstalledApps(allowedPackages),
+                    TvInputRepository.loadInputs(this@MainActivity),
+                    TvInputRepository.hasHdmiInputs(this@MainActivity)
+                )
             }
             appsState.value = loadedApps
             inputsState.value = loadedInputs
+            hasHdmiInputsState.value = hasHdmi
         }
     }
 
