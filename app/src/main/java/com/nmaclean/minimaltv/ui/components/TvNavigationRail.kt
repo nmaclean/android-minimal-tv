@@ -56,6 +56,8 @@ enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
 fun TvNavigationRail(
     selectedDestination: TvNavDestination,
     onSelectDestination: (TvNavDestination) -> Unit,
+    showSmartHome: Boolean = true,
+    showCameras: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
@@ -81,13 +83,13 @@ fun TvNavigationRail(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()
         ) {
-            listOf(
-                TvNavDestination.SEARCH,
-                TvNavDestination.APPS,
-                TvNavDestination.INPUTS,
-                TvNavDestination.SMART_HOME,
-                TvNavDestination.CAMERAS
-            ).forEach { destination ->
+            buildList {
+                add(TvNavDestination.SEARCH)
+                add(TvNavDestination.APPS)
+                add(TvNavDestination.INPUTS)
+                if (showSmartHome) add(TvNavDestination.SMART_HOME)
+                if (showCameras) add(TvNavDestination.CAMERAS)
+            }.forEach { destination ->
                 RailNavItem(
                     destination = destination,
                     selected = selectedDestination == destination,
