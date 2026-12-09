@@ -110,7 +110,7 @@ fun AppsScreen(
                 )
             }
             Spacer(modifier = Modifier.width(24.dp))
-            LiveClockHeader(weatherText = dashboard.weatherText)
+            LiveClockHeader(weatherText = if (showDashboardCards) dashboard.weatherText else "")
         }
 
         Spacer(modifier = Modifier.height(20.dp))
