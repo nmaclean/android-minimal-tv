@@ -151,8 +151,6 @@ class MainActivity : ComponentActivity() {
             if (destination != TvNavDestination.APPS) destination = TvNavDestination.APPS
         }
 
-            var showRebootConfirm by remember { mutableStateOf(false) }
-
     
 
         // Overlay rail over a fixed 64dp inset with a solid background to avoid full-screen gradient overdraw.
@@ -206,7 +204,6 @@ class MainActivity : ComponentActivity() {
                         voiceStatus = voiceStatus,
                         onLaunchApp = launchApp
                     )
-                    TvNavDestination.REBOOT -> triggerDeviceReboot()
                 }
             }
 
@@ -215,7 +212,6 @@ class MainActivity : ComponentActivity() {
                 onSelectDestination = { dest ->
                     if (dest == TvNavDestination.SETTINGS) openConfig() else destination = dest
                 },
-                onReboot = { triggerDeviceReboot() },
                 modifier = Modifier.align(Alignment.CenterStart)
             )
         }
@@ -295,31 +291,6 @@ class MainActivity : ComponentActivity() {
             doorbellFooter = "Connecting...",
             weatherText = "☁️ —"
         )
-    }
-
-    private fun triggerDeviceReboot() {
-        val pmAttempt = runCatching {
-            val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-            pm?.reboot(null)
-            true
-        }.getOrDefault(false)
-
-        if (!pmAttempt) {
-            val intentAttempt = runCatching {
-                startActivity(
-                    Intent(Intent.ACTION_REBOOT).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                )
-                true
-            }.getOrDefault(false)
-
-            if (!intentAttempt) {
-                runCatching {
-                    Runtime.getRuntime().exec(arrayOf("su", "-c", "reboot"))
-                }
-            }
-        }
     }
 }
 

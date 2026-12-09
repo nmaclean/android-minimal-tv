@@ -45,8 +45,7 @@ enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
     INPUTS("Inputs", R.drawable.ic_nav_input),
     SMART_HOME("Smart Home", R.drawable.ic_nav_home),
     CAMERAS("Cameras", R.drawable.ic_nav_camera),
-    SETTINGS("Settings", R.drawable.ic_nav_settings),
-    REBOOT("Reboot", R.drawable.ic_nav_update)
+    SETTINGS("Settings", R.drawable.ic_nav_settings)
 }
 
 /**
@@ -57,7 +56,6 @@ enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
 fun TvNavigationRail(
     selectedDestination: TvNavDestination,
     onSelectDestination: (TvNavDestination) -> Unit,
-    onReboot: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
@@ -104,12 +102,6 @@ fun TvNavigationRail(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()
         ) {
-            RailNavItem(
-                destination = TvNavDestination.REBOOT,
-                selected = false,
-                expanded = railHasFocus,
-                onClick = onReboot
-            )
             RailNavItem(
                 destination = TvNavDestination.SETTINGS,
                 selected = selectedDestination == TvNavDestination.SETTINGS,
