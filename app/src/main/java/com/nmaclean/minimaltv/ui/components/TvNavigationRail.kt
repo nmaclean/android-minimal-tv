@@ -77,7 +77,7 @@ fun TvNavigationRail(
             .onFocusChanged { railHasFocus = it.hasFocus }
             .padding(vertical = MidnightCyanTokens.OverscanVertical, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -98,7 +98,13 @@ fun TvNavigationRail(
                     onClick = { onSelectDestination(destination) }
                 )
             }
+        }
 
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             RailNavItem(
                 destination = TvNavDestination.SETTINGS,
                 selected = selectedDestination == TvNavDestination.SETTINGS,
