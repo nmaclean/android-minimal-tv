@@ -236,7 +236,8 @@ class MainActivity : ComponentActivity() {
     private fun loadAppsAsync() {
         lifecycleScope.launch {
             val (loadedApps, loadedInputs) = withContext(Dispatchers.IO) {
-                appLoader.loadInstalledApps() to TvInputRepository.loadInputs(this@MainActivity)
+                val allowedPackages = DashboardAppsPreferences(this@MainActivity).getDashboardPackages()
+                appLoader.loadInstalledApps(allowedPackages) to TvInputRepository.loadInputs(this@MainActivity)
             }
             appsState.value = loadedApps
             inputsState.value = loadedInputs
