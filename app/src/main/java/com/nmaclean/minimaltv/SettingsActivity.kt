@@ -652,8 +652,19 @@ class SettingsActivity : ComponentActivity() {
                         DashboardAvailableAppRow(
                             app = app,
                             onUninstall = {
-                                val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))
-                                runCatching { startActivity(intent) }
+                                val pkgUri = Uri.parse("package:${app.packageName}")
+                                val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                if (runCatching { startActivity(deleteIntent) }.isFailure) {
+                                    val detailsIntent = Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        pkgUri
+                                    ).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    runCatching { startActivity(detailsIntent) }
+                                }
                             },
                             onLaunch = { appLoader.launchApp(this@SettingsActivity, app.packageName) },
                             onAdd = { updateEnabled(DashboardAppsPreferences.togglePackage(enabledPackages, app.packageName)) }
