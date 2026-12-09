@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +53,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -509,6 +511,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun DashboardAppsSettingsScreen() {
         val colors = TvTheme.colors
+        val appLoader = remember { AppLoader(packageManager) }
         val appsPrefs = remember { DashboardAppsPreferences(this@SettingsActivity) }
         var enabledPackages by remember { mutableStateOf(appsPrefs.getDashboardPackages()) }
         var installedApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
@@ -602,6 +605,7 @@ class SettingsActivity : ComponentActivity() {
                                 canMoveDown = index < enabledApps.lastIndex,
                                 onMoveUp = { updateEnabled(DashboardAppsPreferences.moveUp(enabledPackages, app.packageName)) },
                                 onMoveDown = { updateEnabled(DashboardAppsPreferences.moveDown(enabledPackages, app.packageName)) },
+                                onLaunch = { appLoader.launchApp(this@SettingsActivity, app.packageName) },
                                 onRemove = { updateEnabled(DashboardAppsPreferences.togglePackage(enabledPackages, app.packageName)) }
                             )
                         }
@@ -614,10 +618,44 @@ class SettingsActivity : ComponentActivity() {
                     items(availableApps, key = { "avail_${it.packageName}" }) { app ->
                         DashboardAvailableAppRow(
                             app = app,
+                            onLaunch = { appLoader.launchApp(this@SettingsActivity, app.packageName) },
                             onAdd = { updateEnabled(DashboardAppsPreferences.togglePackage(enabledPackages, app.packageName)) }
                         )
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun DashboardAppIcon(app: AppEntry) {
+        val colors = TvTheme.colors
+        if (app.bitmap != null) {
+            Image(
+                bitmap = app.bitmap,
+                contentDescription = app.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(colors.surfaceElevated)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(colors.surfaceElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = app.label.take(1).uppercase(),
+                    color = colors.textSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -630,6 +668,7 @@ class SettingsActivity : ComponentActivity() {
         canMoveDown: Boolean,
         onMoveUp: () -> Unit,
         onMoveDown: () -> Unit,
+        onLaunch: () -> Unit,
         onRemove: () -> Unit
     ) {
         val colors = TvTheme.colors
@@ -649,6 +688,7 @@ class SettingsActivity : ComponentActivity() {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.width(30.dp)
             )
+            DashboardAppIcon(app)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = app.label,
@@ -662,6 +702,7 @@ class SettingsActivity : ComponentActivity() {
                     fontSize = 12.sp
                 )
             }
+            TvPillButton(label = "Launch", selected = false, onClick = onLaunch)
             if (canMoveUp) {
                 TvPillButton(label = "▲", selected = false, onClick = onMoveUp)
             }
@@ -675,6 +716,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun DashboardAvailableAppRow(
         app: AppEntry,
+        onLaunch: () -> Unit,
         onAdd: () -> Unit
     ) {
         val colors = TvTheme.colors
@@ -687,6 +729,7 @@ class SettingsActivity : ComponentActivity() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            DashboardAppIcon(app)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = app.label,
@@ -700,6 +743,7 @@ class SettingsActivity : ComponentActivity() {
                     fontSize = 12.sp
                 )
             }
+            TvPillButton(label = "Launch", selected = false, onClick = onLaunch)
             TvPillButton(label = "+ Add", selected = false, onClick = onAdd)
         }
     }
