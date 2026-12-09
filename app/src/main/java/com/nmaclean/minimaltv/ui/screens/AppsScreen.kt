@@ -55,6 +55,7 @@ import kotlinx.coroutines.delay
 fun AppsScreen(
     apps: List<AppEntry>,
     dashboard: DashboardData,
+    showDashboardCards: Boolean = true,
     voiceStatus: String?,
     onLaunchApp: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
@@ -152,23 +153,25 @@ fun AppsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        if (showDashboardCards) {
+            Spacer(modifier = Modifier.height(12.dp))
 
-        // Compact, non-focusable Home API glance strip (full view lives on the Smart Home tab).
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            dashboard.metricCards(colors).forEach { metric ->
-                HaMetricCard(
-                    title = metric.title,
-                    value = metric.value,
-                    footer = metric.footer,
-                    progressPercent = metric.progress,
-                    accent = metric.accent,
-                    compact = true,
-                    modifier = Modifier.weight(1f)
-                )
+            // Compact, non-focusable Home API glance strip (full view lives on the Smart Home tab).
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                dashboard.metricCards(colors).forEach { metric ->
+                    HaMetricCard(
+                        title = metric.title,
+                        value = metric.value,
+                        footer = metric.footer,
+                        progressPercent = metric.progress,
+                        accent = metric.accent,
+                        compact = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

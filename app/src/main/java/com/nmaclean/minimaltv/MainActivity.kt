@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
         }
 
         ThemeRepository.init(this)
+        FeatureRepository.init(this)
 
         appLoader = AppLoader(packageManager)
         loadAppsAsync()
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
         homeApiManager = HomeApiManager(homeApiPreferences) { data ->
             dashboardState.value = data
         }
-        if (homeApiPreferences.isConfigured()) {
+        if (homeApiPreferences.isConfigured() && FeatureRepository.flags.value.homeEnabled) {
             DoorbellOverlayService.start(this)
             val uiPrefs = getSharedPreferences("minimal_tv_ui_prefs", MODE_PRIVATE)
             if (
@@ -143,6 +145,15 @@ class MainActivity : ComponentActivity() {
         val dashboard by dashboardState
         val voiceStatus by voiceStatusState
         val homeApiConfigured by homeApiConfiguredState
+        val featureFlags by FeatureRepository.flags.collectAsState()
+
+        LaunchedEffect(featureFlags) {
+            if (destination == TvNavDestination.SMART_HOME && !featureFlags.homeEnabled) {
+                destination = TvNavDestination.APPS
+            } else if (destination == TvNavDestination.CAMERAS && !featureFlags.camerasEnabled) {
+                destination = TvNavDestination.APPS
+            }
+        }
 
         val launchApp = remember { { app: AppEntry -> appLoader.launchApp(this@MainActivity, app.packageName) } }
 
@@ -201,6 +212,7 @@ class MainActivity : ComponentActivity() {
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,
                         dashboard = dashboard,
+                        showDashboardCards = featureFlags.homeEnabled,
                         voiceStatus = voiceStatus,
                         onLaunchApp = launchApp
                     )
@@ -212,6 +224,8 @@ class MainActivity : ComponentActivity() {
                 onSelectDestination = { dest ->
                     if (dest == TvNavDestination.SETTINGS) openConfig() else destination = dest
                 },
+                showSmartHome = featureFlags.homeEnabled,
+                showCameras = featureFlags.camerasEnabled,
                 modifier = Modifier.align(Alignment.CenterStart)
             )
         }
@@ -225,6 +239,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Refresh after returning from Settings or after apps were (un)installed.
         homeApiConfiguredState.value = homeApiPreferences.isConfigured()
+        if (homeApiPreferences.isConfigured() && FeatureRepository.flags.value.homeEnabled) {
+            DoorbellOverlayService.start(this)
+        } else {
+            stopService(Intent(this, DoorbellOverlayService::class.java))
+        }
         loadAppsAsync()
         homeApiManager.startPolling()
     }

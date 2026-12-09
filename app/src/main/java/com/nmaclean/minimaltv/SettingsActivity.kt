@@ -122,6 +122,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeRepository.init(this)
+        FeatureRepository.init(this)
         preferences = HomeApiPreferences(this)
         populateCurrentConfig()
 
@@ -283,6 +284,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun GeneralSettingsScreen() {
         val colors = TvTheme.colors
+        val featureFlags by FeatureRepository.flags.collectAsState()
         val firstItemFocus = remember { FocusRequester() }
         var showThemePicker by remember { mutableStateOf(false) }
 
@@ -319,6 +321,37 @@ class SettingsActivity : ComponentActivity() {
                         badgeText = colors.displayName,
                         onClick = { showThemePicker = true },
                         modifier = Modifier.focusRequester(firstItemFocus)
+                    )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionLabel("FEATURES")
+                }
+                item {
+                    SettingsRowItem(
+                        title = "Home",
+                        summary = "Show Smart Home tab, dashboard cards, and doorbell notifications",
+                        badgeText = if (featureFlags.homeEnabled) "On" else "Off",
+                        onClick = {
+                            FeatureRepository.setHomeEnabled(
+                                this@SettingsActivity,
+                                !featureFlags.homeEnabled
+                            )
+                        }
+                    )
+                }
+                item {
+                    SettingsRowItem(
+                        title = "Cameras",
+                        summary = "Show Cameras tab in the side navigation rail",
+                        badgeText = if (featureFlags.camerasEnabled) "On" else "Off",
+                        onClick = {
+                            FeatureRepository.setCamerasEnabled(
+                                this@SettingsActivity,
+                                !featureFlags.camerasEnabled
+                            )
+                        }
                     )
                 }
 
