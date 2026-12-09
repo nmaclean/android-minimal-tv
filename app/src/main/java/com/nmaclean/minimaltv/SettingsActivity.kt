@@ -735,13 +735,13 @@ class SettingsActivity : ComponentActivity() {
                     fontSize = 12.sp
                 )
             }
-            TvPillButton(label = "Launch", selected = false, onClick = onLaunch)
             if (canMoveUp) {
                 TvPillButton(label = "▲", selected = false, onClick = onMoveUp)
             }
             if (canMoveDown) {
                 TvPillButton(label = "▼", selected = false, onClick = onMoveDown)
             }
+            TvPillButton(label = "Launch", selected = false, onClick = onLaunch)
             TvPillButton(label = "Remove", selected = false, onClick = onRemove)
         }
     }
