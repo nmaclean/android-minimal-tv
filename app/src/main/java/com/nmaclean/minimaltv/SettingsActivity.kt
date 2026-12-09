@@ -651,6 +651,10 @@ class SettingsActivity : ComponentActivity() {
                     items(availableApps, key = { "avail_${it.packageName}" }) { app ->
                         DashboardAvailableAppRow(
                             app = app,
+                            onUninstall = {
+                                val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))
+                                runCatching { startActivity(intent) }
+                            },
                             onLaunch = { appLoader.launchApp(this@SettingsActivity, app.packageName) },
                             onAdd = { updateEnabled(DashboardAppsPreferences.togglePackage(enabledPackages, app.packageName)) }
                         )
@@ -742,13 +746,16 @@ class SettingsActivity : ComponentActivity() {
                 TvPillButton(label = "▼", selected = false, onClick = onMoveDown)
             }
             TvPillButton(label = "Launch", selected = false, onClick = onLaunch)
-            TvPillButton(label = "Remove", selected = false, onClick = onRemove)
+            Box(modifier = Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) {
+                TvPillButton(label = "Remove", selected = false, onClick = onRemove)
+            }
         }
     }
 
     @Composable
     private fun DashboardAvailableAppRow(
         app: AppEntry,
+        onUninstall: () -> Unit,
         onLaunch: () -> Unit,
         onAdd: () -> Unit
     ) {
@@ -776,8 +783,13 @@ class SettingsActivity : ComponentActivity() {
                     fontSize = 12.sp
                 )
             }
+            if (app.canUninstall) {
+                TvPillButton(label = "Uninstall", selected = false, onClick = onUninstall)
+            }
             TvPillButton(label = "Launch", selected = false, onClick = onLaunch)
-            TvPillButton(label = "+ Add", selected = false, onClick = onAdd)
+            Box(modifier = Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) {
+                TvPillButton(label = "+ Add", selected = false, onClick = onAdd)
+            }
         }
     }
 

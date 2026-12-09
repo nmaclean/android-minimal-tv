@@ -2,6 +2,7 @@ package com.nmaclean.minimaltv
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -12,7 +13,8 @@ import androidx.core.graphics.drawable.toBitmap
 data class AppEntry(
     val label: String,
     val packageName: String,
-    val bitmap: ImageBitmap? = null
+    val bitmap: ImageBitmap? = null,
+    val canUninstall: Boolean = false
 )
 
 class AppLoader(private val packageManager: PackageManager) {
@@ -65,7 +67,14 @@ class AppLoader(private val packageManager: PackageManager) {
                             val h = if (banner.intrinsicHeight > 0) banner.intrinsicHeight.coerceAtMost(180) else 180
                             banner.toBitmap(width = w, height = h).asImageBitmap()
                         }.getOrNull()
-                        appsMap[pkg] = AppEntry(label, pkg, preloaded)
+                        val isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                        val isUpdatedSystemApp = (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                        appsMap[pkg] = AppEntry(
+                            label = label,
+                            packageName = pkg,
+                            bitmap = preloaded,
+                            canUninstall = !isSystemApp || isUpdatedSystemApp
+                        )
                     }
                 } catch (_: Exception) {
                     // Ignore missing packages
