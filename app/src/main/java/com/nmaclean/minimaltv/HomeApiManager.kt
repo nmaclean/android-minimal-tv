@@ -123,6 +123,46 @@ class HomeApiManager(
         )
     }
 
+    fun fetchMoviePickerMovies(
+        theme: String = MoviePicker.DEFAULT_SEASON_THEME,
+        includeSuggestions: Boolean = true,
+        onResult: (Result<List<MoviePickerItem>>) -> Unit
+    ) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(Result.failure(IllegalStateException("Home API is not configured"))) }
+            return
+        }
+        val baseUrl = preferences.getUrl()
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val result = try {
+                val encodedTheme = java.net.URLEncoder.encode(theme, "UTF-8")
+                val url = URL("$baseUrl/api/movie-picker?theme=$encodedTheme&includeSuggestions=$includeSuggestions")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val code = conn.responseCode
+                if (code == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    Result.success(parseMoviePickerMovies(JSONObject(body)))
+                } else {
+                    Result.failure(IllegalStateException("HTTP $code"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(result) }
+        }.start()
+    }
+
     fun fetchWatching(onResult: (Result<WatchingData>) -> Unit) {
         if (!preferences.isConfigured()) {
             handler.post { onResult(Result.failure(IllegalStateException("Home API is not configured"))) }
@@ -1077,6 +1117,47 @@ class HomeApiManager(
             }
 
             return MusicStateData(speakers = speakers, mediaPlayers = mediaPlayers)
+        }
+
+        internal fun parseMoviePickerMovies(root: JSONObject): List<MoviePickerItem> {
+            val array = root.optJSONArray("movies") ?: root.optJSONArray("items") ?: return emptyList()
+            return buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "").takeIf { it.isNotBlank() } ?: continue
+                    val title = obj.optString("title", "").takeIf { it.isNotBlank() } ?: continue
+                    val year = obj.optInt("year", 0).takeIf { it > 0 }
+                    val runtime = obj.optInt("runtimeMinutes", obj.optInt("runtime", 0)).takeIf { it > 0 }
+                    val overview = obj.optString("overview", "").takeIf { it != "null" } ?: ""
+                    val posterUrl = obj.optString("posterUrl", "").takeIf { it.isNotBlank() && it != "null" }
+                    val genresArray = obj.optJSONArray("genres")
+                    val genres = if (genresArray != null) {
+                        buildList {
+                            for (g in 0 until genresArray.length()) {
+                                val genre = genresArray.optString(g, "").trim()
+                                if (genre.isNotEmpty() && genre != "null") add(genre)
+                            }
+                        }
+                    } else emptyList()
+                    val watched = obj.optBoolean("watched", false)
+                    val source = obj.optString("source", "jellyfin").takeIf { it.isNotBlank() && it != "null" } ?: "jellyfin"
+                    val jellyfinId = obj.optString("jellyfinId", "").takeIf { it.isNotBlank() && it != "null" }
+                    add(
+                        MoviePickerItem(
+                            id = id,
+                            title = title,
+                            year = year,
+                            runtimeMinutes = runtime,
+                            overview = overview,
+                            posterUrl = posterUrl,
+                            genres = genres,
+                            watched = watched,
+                            source = source,
+                            jellyfinId = jellyfinId
+                        )
+                    )
+                }
+            }
         }
     }
 }

@@ -1,0 +1,485 @@
+package com.nmaclean.minimaltv.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.nmaclean.minimaltv.HomeApiManager
+import com.nmaclean.minimaltv.MoviePicker
+import com.nmaclean.minimaltv.MoviePickerFilter
+import com.nmaclean.minimaltv.MoviePickerItem
+import com.nmaclean.minimaltv.ui.theme.TvTheme
+
+@Composable
+fun MoviePickerScreen(
+    homeApiManager: HomeApiManager,
+    seasonTheme: String = MoviePicker.DEFAULT_SEASON_THEME,
+    seasonTitle: String = MoviePicker.DEFAULT_SEASON_TITLE,
+    modifier: Modifier = Modifier
+) {
+    val colors = TvTheme.colors
+    val context = LocalContext.current
+
+    var movies by remember { mutableStateOf<List<MoviePickerItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var selectedFilter by remember { mutableStateOf(MoviePickerFilter.ALL) }
+    var pickedMovie by remember { mutableStateOf<MoviePickerItem?>(null) }
+    var posterBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    val pickButtonFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(seasonTheme) {
+        isLoading = true
+        errorMessage = null
+        homeApiManager.fetchMoviePickerMovies(theme = seasonTheme, includeSuggestions = true) { result ->
+            isLoading = false
+            result.fold(
+                onSuccess = { loaded ->
+                    movies = loaded
+                    pickedMovie = MoviePicker.pickRandomMovie(loaded, selectedFilter)
+                },
+                onFailure = { err ->
+                    errorMessage = err.message ?: "Failed to load movies"
+                }
+            )
+        }
+    }
+
+    LaunchedEffect(pickedMovie?.id, pickedMovie?.posterUrl) {
+        posterBitmap = null
+        val url = pickedMovie?.posterUrl
+        if (!url.isNullOrBlank()) {
+            homeApiManager.fetchAlbumArt(url) { bmp ->
+                posterBitmap = bmp
+            }
+        }
+    }
+
+    val matchingCount = remember(movies, selectedFilter) {
+        MoviePicker.filterMovies(movies, selectedFilter).size
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 28.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = seasonTitle,
+                    color = colors.textPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (isLoading) "Loading catalog..." else "$matchingCount matching movies",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+            }
+
+            TvActionButton(
+                label = if (pickedMovie == null) "Pick a Movie" else "Spin Again",
+                isPrimary = true,
+                focusRequester = pickButtonFocusRequester,
+                onClick = {
+                    pickedMovie = MoviePicker.pickRandomMovie(
+                        movies = movies,
+                        filter = selectedFilter,
+                        currentMovieId = pickedMovie?.id
+                    )
+                }
+            )
+        }
+
+        // Filter chips
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(MoviePickerFilter.entries) { filter ->
+                FilterChip(
+                    label = filter.label,
+                    selected = filter == selectedFilter,
+                    onClick = {
+                        selectedFilter = filter
+                        pickedMovie = MoviePicker.pickRandomMovie(
+                            movies = movies,
+                            filter = filter,
+                            currentMovieId = null
+                        )
+                    }
+                )
+            }
+        }
+
+        // Main content area
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                isLoading -> {
+                    Text(
+                        text = "Fetching movies from Jellyfin...",
+                        color = colors.textSecondary,
+                        fontSize = 16.sp
+                    )
+                }
+                errorMessage != null -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = errorMessage ?: "Unable to load movies",
+                            color = Color(0xFFFF6B6B),
+                            fontSize = 15.sp
+                        )
+                        TvActionButton(
+                            label = "Retry",
+                            isPrimary = true,
+                            onClick = {
+                                isLoading = true
+                                errorMessage = null
+                                homeApiManager.fetchMoviePickerMovies(theme = seasonTheme, includeSuggestions = true) { result ->
+                                    isLoading = false
+                                    result.fold(
+                                        onSuccess = { loaded ->
+                                            movies = loaded
+                                            pickedMovie = MoviePicker.pickRandomMovie(loaded, selectedFilter)
+                                        },
+                                        onFailure = { err ->
+                                            errorMessage = err.message ?: "Failed to load movies"
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+                pickedMovie == null -> {
+                    Text(
+                        text = "No movies match \"${selectedFilter.label}\". Try another filter!",
+                        color = colors.textSecondary,
+                        fontSize = 16.sp
+                    )
+                }
+                else -> {
+                    PickedMovieCard(
+                        movie = pickedMovie!!,
+                        posterBitmap = posterBitmap,
+                        onPlay = { launchInJellyfin(context, pickedMovie!!) },
+                        onSpinAgain = {
+                            pickedMovie = MoviePicker.pickRandomMovie(
+                                movies = movies,
+                                filter = selectedFilter,
+                                currentMovieId = pickedMovie?.id
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = TvTheme.colors
+    var focused by remember { mutableStateOf(false) }
+    val bgColor = when {
+        selected -> colors.accent.copy(alpha = 0.22f)
+        focused -> colors.surfaceElevated
+        else -> colors.surface
+    }
+    val borderColor = when {
+        focused -> colors.accent
+        selected -> colors.accent.copy(alpha = 0.6f)
+        else -> colors.surfaceElevated
+    }
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(bgColor)
+            .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(20.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (selected || focused) colors.textPrimary else colors.textSecondary,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+private fun PickedMovieCard(
+    movie: MoviePickerItem,
+    posterBitmap: Bitmap?,
+    onPlay: () -> Unit,
+    onSpinAgain: () -> Unit
+) {
+    val colors = TvTheme.colors
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.92f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.surfaceElevated, RoundedCornerShape(16.dp))
+            .padding(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Poster
+        Box(
+            modifier = Modifier
+                .width(190.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            if (posterBitmap != null) {
+                Image(
+                    bitmap = posterBitmap.asImageBitmap(),
+                    contentDescription = movie.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(
+                    text = movie.title.take(2).uppercase(),
+                    color = colors.textSecondary,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // Details + Actions
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = movie.title,
+                    color = colors.textPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    movie.year?.let {
+                        MetaBadge(text = it.toString())
+                    }
+                    movie.runtimeMinutes?.let {
+                        MetaBadge(text = "$it min")
+                    }
+                    MetaBadge(
+                        text = if (movie.isInJellyfin) "In Jellyfin" else "Suggestion",
+                        highlight = movie.isInJellyfin
+                    )
+                    if (movie.isInJellyfin) {
+                        MetaBadge(text = if (movie.watched) "Watched" else "Unwatched")
+                    }
+                }
+
+                if (movie.genres.isNotEmpty()) {
+                    Text(
+                        text = movie.genres.take(4).joinToString(" • "),
+                        color = colors.accent,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Text(
+                    text = movie.overview.ifBlank { "No overview available." },
+                    color = colors.textSecondary,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (movie.isInJellyfin) {
+                    TvActionButton(
+                        label = "Play in Jellyfin",
+                        isPrimary = true,
+                        onClick = onPlay
+                    )
+                }
+                TvActionButton(
+                    label = "Spin Again",
+                    isPrimary = !movie.isInJellyfin,
+                    onClick = onSpinAgain
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetaBadge(
+    text: String,
+    highlight: Boolean = false
+) {
+    val colors = TvTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                if (highlight) colors.accent.copy(alpha = 0.18f)
+                else colors.surfaceElevated
+            )
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            color = if (highlight) colors.accent else colors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun TvActionButton(
+    label: String,
+    isPrimary: Boolean,
+    focusRequester: FocusRequester? = null,
+    onClick: () -> Unit
+) {
+    val colors = TvTheme.colors
+    var focused by remember { mutableStateOf(false) }
+
+    val bgColor = when {
+        isPrimary && focused -> colors.accent
+        isPrimary -> colors.accent.copy(alpha = 0.85f)
+        focused -> colors.surfaceElevated
+        else -> colors.surface
+    }
+    val textColor = if (isPrimary) Color(0xFF06101C) else colors.textPrimary
+
+    Box(
+        modifier = Modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) colors.accent else colors.surfaceElevated,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 11.dp)
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun launchInJellyfin(context: Context, movie: MoviePickerItem) {
+    val pm = context.packageManager
+    val jellyfinPackage = "org.jellyfin.androidtv"
+    val itemId = movie.jellyfinId ?: movie.id
+
+    // Try deep-link to the Jellyfin item first, then fall back to launching Jellyfin TV app.
+    val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("jellyfin://details?id=$itemId")).apply {
+        setPackage(jellyfinPackage)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (deepLinkIntent.resolveActivity(pm) != null) {
+        context.startActivity(deepLinkIntent)
+        return
+    }
+
+    val launchIntent = pm.getLeanbackLaunchIntentForPackage(jellyfinPackage)
+        ?: pm.getLaunchIntentForPackage(jellyfinPackage)
+    if (launchIntent != null) {
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launchIntent)
+    } else {
+        Toast.makeText(context, "Jellyfin app is not installed", Toast.LENGTH_SHORT).show()
+    }
+}
