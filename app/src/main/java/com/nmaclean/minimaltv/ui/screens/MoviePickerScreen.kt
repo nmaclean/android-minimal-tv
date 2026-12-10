@@ -78,7 +78,7 @@ fun MoviePickerScreen(
     val diceRotation = remember { Animatable(0f) }
 
     val firstChipFocusRequester = remember { FocusRequester() }
-    val primaryActionFocusRequester = remember { FocusRequester() }
+    val spinAgainFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(seasonTheme) {
         isLoading = true
@@ -127,7 +127,7 @@ fun MoviePickerScreen(
 
     LaunchedEffect(pickedMovie?.id) {
         if (pickedMovie != null && !isSpinning) {
-            runCatching { primaryActionFocusRequester.requestFocus() }
+            runCatching { spinAgainFocusRequester.requestFocus() }
         }
     }
 
@@ -174,7 +174,7 @@ fun MoviePickerScreen(
                 TvActionButton(
                     label = "Pick a Movie",
                     isPrimary = true,
-                    focusRequester = primaryActionFocusRequester,
+                    focusRequester = spinAgainFocusRequester,
                     onClick = { spinTrigger++ }
                 )
             }
@@ -263,7 +263,7 @@ fun MoviePickerScreen(
                         isSpinning = isSpinning,
                         cardScale = cardScale.value,
                         diceRotation = diceRotation.value,
-                        primaryActionFocusRequester = primaryActionFocusRequester,
+                        spinAgainFocusRequester = spinAgainFocusRequester,
                         onPlay = { launchInJellyfin(context, pickedMovie!!) },
                         onSpinAgain = { if (!isSpinning) spinTrigger++ }
                     )
@@ -320,7 +320,7 @@ private fun PickedMovieCard(
     isSpinning: Boolean,
     cardScale: Float,
     diceRotation: Float,
-    primaryActionFocusRequester: FocusRequester,
+    spinAgainFocusRequester: FocusRequester,
     onPlay: () -> Unit,
     onSpinAgain: () -> Unit
 ) {
@@ -465,14 +465,13 @@ private fun PickedMovieCard(
                     TvActionButton(
                         label = "Play in Jellyfin",
                         isPrimary = true,
-                        focusRequester = primaryActionFocusRequester,
                         onClick = onPlay
                     )
                 }
                 TvActionButton(
                     label = if (isSpinning) "Rolling..." else "Spin Again",
                     isPrimary = !movie.isInJellyfin,
-                    focusRequester = if (!movie.isInJellyfin) primaryActionFocusRequester else null,
+                    focusRequester = spinAgainFocusRequester,
                     leadingIcon = if (isSpinning) "🎲" else null,
                     iconRotation = diceRotation,
                     onClick = onSpinAgain
