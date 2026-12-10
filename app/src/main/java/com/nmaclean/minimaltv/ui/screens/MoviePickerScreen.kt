@@ -464,21 +464,21 @@ private fun launchInJellyfin(context: Context, movie: MoviePickerItem) {
     val jellyfinPackage = "org.jellyfin.androidtv"
     val itemId = movie.jellyfinId ?: movie.id
 
-    // Try deep-link to the Jellyfin item first, then fall back to launching Jellyfin TV app.
+    val launchIntent = pm.getLeanbackLaunchIntentForPackage(jellyfinPackage)
+        ?: pm.getLaunchIntentForPackage(jellyfinPackage)
+    if (launchIntent != null) {
+        launchIntent.putExtra("ItemId", itemId)
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        context.startActivity(launchIntent)
+        return
+    }
+
     val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("jellyfin://details?id=$itemId")).apply {
         setPackage(jellyfinPackage)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     if (deepLinkIntent.resolveActivity(pm) != null) {
         context.startActivity(deepLinkIntent)
-        return
-    }
-
-    val launchIntent = pm.getLeanbackLaunchIntentForPackage(jellyfinPackage)
-        ?: pm.getLaunchIntentForPackage(jellyfinPackage)
-    if (launchIntent != null) {
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launchIntent)
     } else {
         Toast.makeText(context, "Jellyfin app is not installed", Toast.LENGTH_SHORT).show()
     }
