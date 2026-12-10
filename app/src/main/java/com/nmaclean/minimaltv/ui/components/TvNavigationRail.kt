@@ -48,6 +48,7 @@ enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
     INPUTS("Inputs", R.drawable.ic_nav_input),
     SMART_HOME("Smart Home", R.drawable.ic_nav_home),
     CAMERAS("Cameras", R.drawable.ic_nav_camera),
+    MUSIC("Music", R.drawable.ic_nav_music),
     SETTINGS("Settings", R.drawable.ic_nav_settings)
 }
 
@@ -62,19 +63,21 @@ fun TvNavigationRail(
     showInputs: Boolean = true,
     showSmartHome: Boolean = true,
     showCameras: Boolean = true,
+    showMusic: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
     var railHasFocus by remember { mutableStateOf(false) }
     val lastTopFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
-    val topDestinations = remember(showInputs, showSmartHome, showCameras) {
+    val topDestinations = remember(showInputs, showSmartHome, showCameras, showMusic) {
         buildList {
             add(TvNavDestination.SEARCH)
             add(TvNavDestination.APPS)
             if (showInputs) add(TvNavDestination.INPUTS)
             if (showSmartHome) add(TvNavDestination.SMART_HOME)
             if (showCameras) add(TvNavDestination.CAMERAS)
+            if (showMusic) add(TvNavDestination.MUSIC)
         }
     }
     val width by animateDpAsState(
