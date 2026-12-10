@@ -568,13 +568,18 @@ private fun MusicActionButton(
     val shape = RoundedCornerShape(10.dp)
     val bgColor = if (accent) colors.accent else colors.surface
     val textColor = if (accent) colors.onAccent else colors.textPrimary
+    val borderColor = when {
+        accent && isFocused -> Color.White
+        isFocused -> colors.accent
+        else -> colors.divider
+    }
+    val borderWidth = if (isFocused) 2.5.dp else 1.dp
 
     Box(
         modifier = modifier
             .clip(shape)
             .background(bgColor)
-            .border(1.dp, colors.divider, shape)
-            .focusCyanBorder(isFocused, 10.dp)
+            .border(borderWidth, borderColor, shape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(enabled = enabled, onClick = onClick)
