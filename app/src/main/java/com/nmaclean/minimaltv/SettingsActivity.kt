@@ -636,8 +636,14 @@ class SettingsActivity : ComponentActivity() {
                                 app = app,
                                 canMoveUp = index > 0,
                                 canMoveDown = index < enabledApps.lastIndex,
-                                onMoveUp = { updateEnabled(DashboardAppsPreferences.moveUp(enabledPackages, app.packageName)) },
-                                onMoveDown = { updateEnabled(DashboardAppsPreferences.moveDown(enabledPackages, app.packageName)) },
+                                onMoveUp = {
+                                    val visiblePackages = enabledApps.map { it.packageName }
+                                    updateEnabled(DashboardAppsPreferences.moveUp(visiblePackages, app.packageName))
+                                },
+                                onMoveDown = {
+                                    val visiblePackages = enabledApps.map { it.packageName }
+                                    updateEnabled(DashboardAppsPreferences.moveDown(visiblePackages, app.packageName))
+                                },
                                 onLaunch = { appLoader.launchApp(this@SettingsActivity, app.packageName) },
                                 onRemove = { updateEnabled(DashboardAppsPreferences.togglePackage(enabledPackages, app.packageName)) }
                             )
@@ -750,12 +756,8 @@ class SettingsActivity : ComponentActivity() {
                     fontSize = 12.sp
                 )
             }
-            if (canMoveUp) {
-                TvPillButton(label = "▲", selected = false, onClick = onMoveUp)
-            }
-            if (canMoveDown) {
-                TvPillButton(label = "▼", selected = false, onClick = onMoveDown)
-            }
+            TvPillButton(label = "▲", selected = false, enabled = canMoveUp, onClick = onMoveUp)
+            TvPillButton(label = "▼", selected = false, enabled = canMoveDown, onClick = onMoveDown)
             TvPillButton(label = "Launch", selected = false, onClick = onLaunch)
             Box(modifier = Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) {
                 TvPillButton(label = "Remove", selected = false, onClick = onRemove)

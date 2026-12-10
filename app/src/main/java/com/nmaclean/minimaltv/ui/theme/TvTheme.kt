@@ -361,28 +361,30 @@ fun TvPillButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     labelColorOverride: Color? = null
 ) {
     val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
     val bgColor = when {
         selected -> colors.pillSelectedBg
-        isFocused -> colors.surfaceElevated
+        isFocused && enabled -> colors.surfaceElevated
         else -> colors.surface
     }
-    val textColor = labelColorOverride ?: if (selected) {
+    val baseTextColor = labelColorOverride ?: if (selected) {
         colors.pillSelectedText
     } else {
         colors.textPrimary
     }
+    val textColor = if (enabled) baseTextColor else colors.textMuted.copy(alpha = 0.4f)
 
     Box(
         modifier = modifier
-            .focusCyanBorder(isFocused = isFocused, cornerRadius = 50.dp)
+            .focusCyanBorder(isFocused = isFocused && enabled, cornerRadius = 50.dp)
             .clip(RoundedCornerShape(50))
             .background(bgColor)
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
