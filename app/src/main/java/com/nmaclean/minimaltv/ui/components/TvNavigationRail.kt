@@ -49,7 +49,7 @@ enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
     SMART_HOME("Smart Home", R.drawable.ic_nav_home),
     CAMERAS("Cameras", R.drawable.ic_nav_camera),
     MUSIC("Music", R.drawable.ic_nav_music),
-    CHRISTMAS("Picker", R.drawable.ic_nav_christmas),
+    CHRISTMAS("Movie Picker", R.drawable.ic_nav_christmas),
     SETTINGS("Settings", R.drawable.ic_nav_settings)
 }
 
