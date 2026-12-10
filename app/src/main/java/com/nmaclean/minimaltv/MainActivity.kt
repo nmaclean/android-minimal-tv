@@ -45,6 +45,7 @@ import com.nmaclean.minimaltv.ui.components.TvNavDestination
 import com.nmaclean.minimaltv.ui.components.TvNavigationRail
 import com.nmaclean.minimaltv.ui.screens.AppsScreen
 import com.nmaclean.minimaltv.ui.screens.CamerasScreen
+import com.nmaclean.minimaltv.ui.screens.MoviePickerScreen
 import com.nmaclean.minimaltv.ui.screens.MusicScreen
 import com.nmaclean.minimaltv.ui.screens.InputsScreen
 import com.nmaclean.minimaltv.ui.screens.SearchScreen
@@ -221,6 +222,9 @@ class MainActivity : ComponentActivity() {
                         onSendCommand = { commandId, entityId, domain, service, data, cb ->
                             homeApiManager.sendMusicCommand(commandId, entityId, domain, service, data, cb)
                         }
+                    )
+                    TvNavDestination.CHRISTMAS -> MoviePickerScreen(
+                        homeApiManager = homeApiManager
                     )
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,

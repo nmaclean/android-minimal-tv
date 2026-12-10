@@ -1,0 +1,72 @@
+package com.nmaclean.minimaltv
+
+import java.util.Locale
+import kotlin.random.Random
+
+enum class MoviePickerFilter(val label: String) {
+    ALL("All"),
+    FAMILY("Family"),
+    COMEDY("Comedy"),
+    CLASSIC("Classic"),
+    UNDER_90M("Under 90m"),
+    UNWATCHED("Unwatched")
+}
+
+data class MoviePickerItem(
+    val id: String,
+    val title: String,
+    val year: Int? = null,
+    val runtimeMinutes: Int? = null,
+    val overview: String = "",
+    val posterUrl: String? = null,
+    val genres: List<String> = emptyList(),
+    val watched: Boolean = false,
+    val source: String = "jellyfin",
+    val jellyfinId: String? = null
+) {
+    val isInJellyfin: Boolean
+        get() = source.equals("jellyfin", ignoreCase = true)
+
+    fun matchesFilter(filter: MoviePickerFilter): Boolean = when (filter) {
+        MoviePickerFilter.ALL -> true
+        MoviePickerFilter.FAMILY -> genres.any {
+            val g = it.lowercase(Locale.US)
+            g.contains("family") || g.contains("animation") || g.contains("kids")
+        }
+        MoviePickerFilter.COMEDY -> genres.any {
+            it.lowercase(Locale.US).contains("comedy")
+        }
+        MoviePickerFilter.CLASSIC -> (year != null && year < 2000) || genres.any {
+            it.lowercase(Locale.US).contains("classic")
+        }
+        MoviePickerFilter.UNDER_90M -> runtimeMinutes != null && runtimeMinutes in 1..90
+        MoviePickerFilter.UNWATCHED -> !watched
+    }
+}
+
+object MoviePicker {
+    const val DEFAULT_SEASON_THEME = "christmas"
+    const val DEFAULT_SEASON_TITLE = "Christmas Movie Picker"
+
+    fun filterMovies(
+        movies: List<MoviePickerItem>,
+        filter: MoviePickerFilter
+    ): List<MoviePickerItem> = movies.filter { it.matchesFilter(filter) }
+
+    fun pickRandomMovie(
+        movies: List<MoviePickerItem>,
+        filter: MoviePickerFilter,
+        currentMovieId: String? = null,
+        random: Random = Random.Default
+    ): MoviePickerItem? {
+        val matching = filterMovies(movies, filter)
+        if (matching.isEmpty()) return null
+        if (matching.size == 1) return matching.first()
+        val candidates = if (currentMovieId != null) {
+            matching.filter { it.id != currentMovieId }.ifEmpty { matching }
+        } else {
+            matching
+        }
+        return candidates[random.nextInt(candidates.size)]
+    }
+}

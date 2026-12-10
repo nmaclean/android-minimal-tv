@@ -49,6 +49,7 @@ enum class TvNavDestination(val label: String, @DrawableRes val iconRes: Int) {
     SMART_HOME("Smart Home", R.drawable.ic_nav_home),
     CAMERAS("Cameras", R.drawable.ic_nav_camera),
     MUSIC("Music", R.drawable.ic_nav_music),
+    CHRISTMAS("Christmas", R.drawable.ic_nav_christmas),
     SETTINGS("Settings", R.drawable.ic_nav_settings)
 }
 
@@ -78,6 +79,7 @@ fun TvNavigationRail(
             if (showSmartHome) add(TvNavDestination.SMART_HOME)
             if (showCameras) add(TvNavDestination.CAMERAS)
             if (showMusic) add(TvNavDestination.MUSIC)
+            if (showSmartHome) add(TvNavDestination.CHRISTMAS)
         }
     }
     val width by animateDpAsState(
