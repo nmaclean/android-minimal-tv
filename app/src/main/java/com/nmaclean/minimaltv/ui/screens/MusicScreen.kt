@@ -1,5 +1,7 @@
 package com.nmaclean.minimaltv.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,20 +31,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.MusicMediaPlayerItem
 import com.nmaclean.minimaltv.MusicSpeakerItem
 import com.nmaclean.minimaltv.MusicStateData
+import com.nmaclean.minimaltv.R
 import com.nmaclean.minimaltv.ui.theme.MidnightCyanTokens
 import com.nmaclean.minimaltv.ui.theme.TvTheme
 import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 private data class MusicPlaylist(
     val title: String,
@@ -64,6 +73,7 @@ private val MUSIC_PLAYLISTS = listOf(
 fun MusicScreen(
     homeApiConfigured: Boolean,
     onLoadMusicState: (onResult: (Result<MusicStateData>) -> Unit) -> Unit,
+    onLoadAlbumArt: (urlOrPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
     onSendCommand: (
         commandId: String,
         entityId: String,
@@ -77,14 +87,11 @@ fun MusicScreen(
     var speakers by remember { mutableStateOf<List<MusicSpeakerItem>>(emptyList()) }
     var mediaPlayers by remember { mutableStateOf<List<MusicMediaPlayerItem>>(emptyList()) }
     var selectedPlaylist by remember { mutableStateOf(MUSIC_PLAYLISTS.first()) }
-    var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun refreshState() {
         if (!homeApiConfigured) return
-        isLoading = true
         onLoadMusicState { result ->
-            isLoading = false
             result.onSuccess { data ->
                 speakers = data.speakers
                 mediaPlayers = data.mediaPlayers
@@ -111,9 +118,9 @@ fun MusicScreen(
                 horizontal = MidnightCyanTokens.OverscanHorizontal,
                 vertical = MidnightCyanTokens.OverscanVertical
             ),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Header: Title "Music & Speakers" + Refresh button
+        // 1. Header: Title "Music & Speakers" + stable Refresh button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -121,14 +128,14 @@ fun MusicScreen(
         ) {
             Text(
                 text = "Music & Speakers",
-                fontSize = 28.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.textPrimary
             )
 
             MusicActionButton(
-                label = if (isLoading) "Refreshing..." else "Refresh",
-                enabled = homeApiConfigured && !isLoading,
+                label = "Refresh",
+                enabled = homeApiConfigured,
                 onClick = { refreshState() }
             )
         }
@@ -151,16 +158,16 @@ fun MusicScreen(
         }
 
         // 2. Select Speakers for Playlist (Multi-select)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Select Speakers for Playlist",
-                fontSize = 18.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.textSecondary
             )
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 speakers.forEach { speaker ->
@@ -168,7 +175,6 @@ fun MusicScreen(
                         speaker = speaker,
                         onClick = {
                             val previousSpeakers = speakers
-                            // Optimistically flip UI state
                             speakers = speakers.map {
                                 if (it.entityId == speaker.entityId) it.copy(isOn = !it.isOn) else it
                             }
@@ -193,16 +199,17 @@ fun MusicScreen(
         }
 
         // 3. Music Modes
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "Music Modes",
-                fontSize = 18.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.textSecondary
             )
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 MUSIC_PLAYLISTS.forEach { playlist ->
@@ -214,8 +221,6 @@ fun MusicScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             MusicActionButton(
                 label = "Play",
@@ -242,10 +247,10 @@ fun MusicScreen(
         }
 
         // 4. Now Playing
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "Now Playing",
-                fontSize = 18.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.textSecondary
             )
@@ -258,12 +263,13 @@ fun MusicScreen(
                 )
             } else {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     mediaPlayers.forEach { player ->
                         NowPlayingCard(
                             player = player,
+                            onLoadAlbumArt = onLoadAlbumArt,
                             onStop = {
                                 onSendCommand(
                                     "stop-${System.currentTimeMillis()}",
@@ -309,19 +315,19 @@ private fun SpeakerToggleChip(
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(enabled = speaker.available, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = speaker.name,
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             color = colors.textPrimary
         )
         Text(
             text = if (speaker.isOn) "ON" else "OFF",
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = if (speaker.isOn) colors.accent else colors.textSecondary
         )
@@ -351,11 +357,11 @@ private fun PlaylistCard(
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 22.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         Text(
             text = title,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.textPrimary,
             maxLines = 1,
@@ -368,58 +374,128 @@ private fun PlaylistCard(
 @Composable
 private fun NowPlayingCard(
     player: MusicMediaPlayerItem,
+    onLoadAlbumArt: (urlOrPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
     val shape = RoundedCornerShape(14.dp)
-    val mediaLine = listOfNotNull(player.mediaTitle, player.mediaArtist)
-        .filter { it.isNotBlank() }
-        .joinToString(" — ")
+    var albumArt by remember(player.entityPicture) { mutableStateOf<Bitmap?>(null) }
 
-    Column(
+    LaunchedEffect(player.entityPicture) {
+        val pic = player.entityPicture
+        if (pic.isNullOrBlank()) {
+            albumArt = null
+        } else {
+            onLoadAlbumArt(pic) { bmp -> albumArt = bmp }
+        }
+    }
+
+    val trackTitle = player.mediaTitle ?: if (player.state == "PLAYING") "Playing" else "Nothing playing"
+    val artistAlbum = listOfNotNull(player.mediaArtist, player.mediaAlbum)
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")
+
+    Row(
         modifier = modifier
             .clip(shape)
             .background(colors.surface)
             .border(1.dp, colors.divider, shape)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // Album art or placeholder
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceElevated)
+                .border(1.dp, colors.divider, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = player.name,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.textPrimary
-            )
-            Text(
-                text = player.state,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (player.state == "PLAYING") colors.accent else colors.textSecondary
-            )
+            if (albumArt != null) {
+                Image(
+                    bitmap = albumArt!!.asImageBitmap(),
+                    contentDescription = trackTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_nav_music),
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
         }
 
-        if (mediaLine.isNotEmpty()) {
+        // Metadata + Stop button
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = player.name,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = player.state,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (player.state == "PLAYING") colors.accent else colors.textSecondary
+                )
+            }
+
             Text(
-                text = mediaLine,
-                fontSize = 14.sp,
-                color = colors.textSecondary,
-                maxLines = 2,
+                text = trackTitle,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (artistAlbum.isNotEmpty()) {
+                Text(
+                    text = artistAlbum,
+                    fontSize = 13.sp,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val volText = player.volumeLevel?.let { "Vol ${(it * 100).roundToInt()}%" } ?: ""
+                Text(
+                    text = volText,
+                    fontSize = 12.sp,
+                    color = colors.textMuted
+                )
+
+                MusicActionButton(
+                    label = "Stop",
+                    onClick = onStop
+                )
+            }
         }
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        MusicActionButton(
-            label = "Stop",
-            onClick = onStop
-        )
     }
 }
 
@@ -446,12 +522,12 @@ private fun MusicActionButton(
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = textColor
         )
