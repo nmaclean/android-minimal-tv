@@ -45,6 +45,7 @@ import com.nmaclean.minimaltv.ui.components.TvNavDestination
 import com.nmaclean.minimaltv.ui.components.TvNavigationRail
 import com.nmaclean.minimaltv.ui.screens.AppsScreen
 import com.nmaclean.minimaltv.ui.screens.CamerasScreen
+import com.nmaclean.minimaltv.ui.screens.MusicScreen
 import com.nmaclean.minimaltv.ui.screens.InputsScreen
 import com.nmaclean.minimaltv.ui.screens.SearchScreen
 import com.nmaclean.minimaltv.ui.screens.SmartHomeScreen
@@ -212,6 +213,13 @@ class MainActivity : ComponentActivity() {
                         bffToken = homeApiManager.getToken(),
                         onLoadCameras = { cb -> homeApiManager.fetchCameras(cb) },
                         onLoadSnapshot = { path, cb -> homeApiManager.fetchCameraSnapshot(path, cb) }
+                    )
+                    TvNavDestination.MUSIC -> MusicScreen(
+                        homeApiConfigured = homeApiConfiguredState.value,
+                        onLoadMusicState = { cb -> homeApiManager.fetchMusicState(cb) },
+                        onSendCommand = { commandId, entityId, domain, service, data, cb ->
+                            homeApiManager.sendMusicCommand(commandId, entityId, domain, service, data, cb)
+                        }
                     )
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,

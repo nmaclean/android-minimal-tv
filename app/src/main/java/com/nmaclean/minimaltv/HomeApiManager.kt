@@ -18,6 +18,26 @@ data class CameraItem(
     val latestSnapshotAt: String = ""
 )
 
+data class MusicSpeakerItem(
+    val entityId: String,
+    val name: String,
+    val isOn: Boolean,
+    val available: Boolean
+)
+
+data class MusicMediaPlayerItem(
+    val entityId: String,
+    val name: String,
+    val state: String,
+    val mediaTitle: String? = null,
+    val mediaArtist: String? = null
+)
+
+data class MusicStateData(
+    val speakers: List<MusicSpeakerItem>,
+    val mediaPlayers: List<MusicMediaPlayerItem>
+)
+
 class HomeApiManager(
     private val preferences: HomeApiPreferences,
     private val onStatesUpdated: (DashboardData) -> Unit
@@ -323,6 +343,91 @@ class HomeApiManager(
                 conn?.disconnect()
             }
             fetchState()
+        }.start()
+    }
+
+    fun fetchMusicState(onResult: (Result<MusicStateData>) -> Unit) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(Result.failure(IllegalStateException("Home API not configured"))) }
+            return
+        }
+        val baseUrl = preferences.getUrl().trimEnd('/')
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val result: Result<MusicStateData> = try {
+                val url = URL("$baseUrl/api/home/state")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    Result.success(parseMusicState(JSONObject(body)))
+                } else {
+                    Result.failure(RuntimeException("HTTP $code"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(result) }
+        }.start()
+    }
+
+    fun sendMusicCommand(
+        commandId: String,
+        entityId: String,
+        domain: String,
+        service: String,
+        data: JSONObject? = null,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        if (!preferences.isConfigured()) {
+            handler.post { onResult(Result.failure(IllegalStateException("Home API not configured"))) }
+            return
+        }
+        val baseUrl = preferences.getUrl().trimEnd('/')
+        val token = preferences.getToken()
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val result: Result<Unit> = try {
+                val url = URL("$baseUrl/api/home/command")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val payload = JSONObject().apply {
+                    put("commandId", commandId)
+                    put("entityId", entityId)
+                    put("domain", domain)
+                    put("service", service)
+                    if (data != null) put("data", data)
+                }.toString()
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(RuntimeException("HTTP $code"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(result) }
         }.start()
     }
 
@@ -873,6 +978,55 @@ class HomeApiManager(
             }
 
             return WatchingData(tvStreams = tvStreams, mediaSessions = mediaSessions)
+        }
+
+        internal fun parseMusicState(root: JSONObject): MusicStateData {
+            val allowedSpeakers = setOf(
+                "input_boolean.speaker_garden_room",
+                "input_boolean.speaker_kitchen_display"
+            )
+            val speakers = buildList {
+                val arr = root.optJSONArray("speakers") ?: return@buildList
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val entityId = obj.optString("entityId", "")
+                    if (entityId !in allowedSpeakers) continue
+                    add(
+                        MusicSpeakerItem(
+                            entityId = entityId,
+                            name = obj.optString("name", entityId),
+                            isOn = obj.optBoolean("isOn", false),
+                            available = obj.optBoolean("available", true)
+                        )
+                    )
+                }
+            }
+
+            val allowedPlayers = setOf("kitchen display", "gardenroom speaker")
+            val seenNames = mutableSetOf<String>()
+            val mediaPlayers = buildList {
+                val arr = root.optJSONArray("mediaPlayers") ?: return@buildList
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val name = obj.optString("name", "")
+                    val normalized = name.trim().lowercase(Locale.US)
+                    if (normalized !in allowedPlayers) continue
+                    if (!seenNames.add(normalized)) continue
+                    val title = obj.optString("mediaTitle", "").takeIf { it.isNotBlank() && it != "null" }
+                    val artist = obj.optString("mediaArtist", "").takeIf { it.isNotBlank() && it != "null" }
+                    add(
+                        MusicMediaPlayerItem(
+                            entityId = obj.optString("entityId", ""),
+                            name = name,
+                            state = obj.optString("state", "OFF").uppercase(Locale.US),
+                            mediaTitle = title,
+                            mediaArtist = artist
+                        )
+                    )
+                }
+            }
+
+            return MusicStateData(speakers = speakers, mediaPlayers = mediaPlayers)
         }
     }
 }
