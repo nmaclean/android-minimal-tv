@@ -5,6 +5,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 import com.nmaclean.minimaltv.HomeApiManager
 import com.nmaclean.minimaltv.MoviePicker
 import com.nmaclean.minimaltv.MoviePickerFilter
@@ -65,6 +70,10 @@ fun MoviePickerScreen(
     var selectedFilter by remember { mutableStateOf(MoviePickerFilter.ALL) }
     var pickedMovie by remember { mutableStateOf<MoviePickerItem?>(null) }
     var posterBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isSpinning by remember { mutableStateOf(false) }
+    var spinTrigger by remember { mutableStateOf(0) }
+    val cardScale = remember { Animatable(1f) }
+    val diceRotation = remember { Animatable(0f) }
 
     val firstChipFocusRequester = remember { FocusRequester() }
     val primaryActionFocusRequester = remember { FocusRequester() }
@@ -84,6 +93,34 @@ fun MoviePickerScreen(
                 }
             )
         }
+    }
+
+    LaunchedEffect(spinTrigger) {
+        if (spinTrigger == 0) return@LaunchedEffect
+        isSpinning = true
+        diceRotation.snapTo(0f)
+        diceRotation.animateTo(
+            targetValue = 360f,
+            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+        )
+        val matching = MoviePicker.filterMovies(movies, selectedFilter)
+        if (matching.size > 1) {
+            repeat(4) {
+                pickedMovie = matching.random()
+                delay(75)
+            }
+        }
+        pickedMovie = MoviePicker.pickRandomMovie(
+            movies = movies,
+            filter = selectedFilter,
+            currentMovieId = pickedMovie?.id
+        )
+        isSpinning = false
+        cardScale.snapTo(0.95f)
+        cardScale.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        )
     }
 
     LaunchedEffect(pickedMovie?.id, pickedMovie?.posterUrl) {
@@ -130,13 +167,7 @@ fun MoviePickerScreen(
                     label = "Pick a Movie",
                     isPrimary = true,
                     focusRequester = primaryActionFocusRequester,
-                    onClick = {
-                        pickedMovie = MoviePicker.pickRandomMovie(
-                            movies = movies,
-                            filter = selectedFilter,
-                            currentMovieId = pickedMovie?.id
-                        )
-                    }
+                    onClick = { spinTrigger++ }
                 )
             }
         }
@@ -221,14 +252,11 @@ fun MoviePickerScreen(
                     PickedMovieCard(
                         movie = pickedMovie!!,
                         posterBitmap = posterBitmap,
+                        isSpinning = isSpinning,
+                        cardScale = cardScale.value,
+                        diceRotation = diceRotation.value,
                         onPlay = { launchInJellyfin(context, pickedMovie!!) },
-                        onSpinAgain = {
-                            pickedMovie = MoviePicker.pickRandomMovie(
-                                movies = movies,
-                                filter = selectedFilter,
-                                currentMovieId = pickedMovie?.id
-                            )
-                        }
+                        onSpinAgain = { if (!isSpinning) spinTrigger++ }
                     )
                 }
             }
@@ -280,6 +308,9 @@ private fun FilterChip(
 private fun PickedMovieCard(
     movie: MoviePickerItem,
     posterBitmap: Bitmap?,
+    isSpinning: Boolean,
+    cardScale: Float,
+    diceRotation: Float,
     onPlay: () -> Unit,
     onSpinAgain: () -> Unit
 ) {
@@ -289,6 +320,10 @@ private fun PickedMovieCard(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(0.92f)
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surface)
             .border(1.dp, colors.surfaceElevated, RoundedCornerShape(16.dp))
@@ -390,8 +425,10 @@ private fun PickedMovieCard(
                     )
                 }
                 TvActionButton(
-                    label = "Spin Again",
+                    label = if (isSpinning) "Rolling..." else "Spin Again",
                     isPrimary = !movie.isInJellyfin,
+                    leadingIcon = if (isSpinning) "🎲" else null,
+                    iconRotation = diceRotation,
                     onClick = onSpinAgain
                 )
             }
@@ -428,6 +465,8 @@ private fun TvActionButton(
     label: String,
     isPrimary: Boolean,
     focusRequester: FocusRequester? = null,
+    leadingIcon: String? = null,
+    iconRotation: Float = 0f,
     onClick: () -> Unit
 ) {
     val colors = TvTheme.colors
@@ -456,12 +495,24 @@ private fun TvActionButton(
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 11.dp)
     ) {
-        Text(
-            text = label,
-            color = textColor,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                Text(
+                    text = leadingIcon,
+                    fontSize = 15.sp,
+                    modifier = Modifier.graphicsLayer { rotationZ = iconRotation }
+                )
+            }
+            Text(
+                text = label,
+                color = textColor,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
