@@ -66,7 +66,8 @@ fun MoviePickerScreen(
     var pickedMovie by remember { mutableStateOf<MoviePickerItem?>(null) }
     var posterBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    val pickButtonFocusRequester = remember { FocusRequester() }
+    val firstChipFocusRequester = remember { FocusRequester() }
+    val primaryActionFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(seasonTheme) {
         isLoading = true
@@ -124,18 +125,20 @@ fun MoviePickerScreen(
                 )
             }
 
-            TvActionButton(
-                label = if (pickedMovie == null) "Pick a Movie" else "Spin Again",
-                isPrimary = true,
-                focusRequester = pickButtonFocusRequester,
-                onClick = {
-                    pickedMovie = MoviePicker.pickRandomMovie(
-                        movies = movies,
-                        filter = selectedFilter,
-                        currentMovieId = pickedMovie?.id
-                    )
-                }
-            )
+            if (pickedMovie == null && !isLoading) {
+                TvActionButton(
+                    label = "Pick a Movie",
+                    isPrimary = true,
+                    focusRequester = primaryActionFocusRequester,
+                    onClick = {
+                        pickedMovie = MoviePicker.pickRandomMovie(
+                            movies = movies,
+                            filter = selectedFilter,
+                            currentMovieId = pickedMovie?.id
+                        )
+                    }
+                )
+            }
         }
 
         // Filter chips
@@ -147,6 +150,7 @@ fun MoviePickerScreen(
                 FilterChip(
                     label = filter.label,
                     selected = filter == selectedFilter,
+                    focusRequester = if (filter == MoviePickerFilter.ALL) firstChipFocusRequester else null,
                     onClick = {
                         selectedFilter = filter
                         pickedMovie = MoviePicker.pickRandomMovie(
@@ -236,6 +240,7 @@ fun MoviePickerScreen(
 private fun FilterChip(
     label: String,
     selected: Boolean,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit
 ) {
     val colors = TvTheme.colors
@@ -253,6 +258,7 @@ private fun FilterChip(
 
     Box(
         modifier = Modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .clip(RoundedCornerShape(20.dp))
             .background(bgColor)
             .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(20.dp))
