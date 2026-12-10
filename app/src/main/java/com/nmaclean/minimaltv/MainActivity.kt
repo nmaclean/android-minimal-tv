@@ -217,6 +217,7 @@ class MainActivity : ComponentActivity() {
                     TvNavDestination.MUSIC -> MusicScreen(
                         homeApiConfigured = homeApiConfiguredState.value,
                         onLoadMusicState = { cb -> homeApiManager.fetchMusicState(cb) },
+                        onLoadAlbumArt = { urlOrPath, cb -> homeApiManager.fetchAlbumArt(urlOrPath, cb) },
                         onSendCommand = { commandId, entityId, domain, service, data, cb ->
                             homeApiManager.sendMusicCommand(commandId, entityId, domain, service, data, cb)
                         }

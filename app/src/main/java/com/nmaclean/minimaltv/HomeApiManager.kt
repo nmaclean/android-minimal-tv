@@ -30,7 +30,10 @@ data class MusicMediaPlayerItem(
     val name: String,
     val state: String,
     val mediaTitle: String? = null,
-    val mediaArtist: String? = null
+    val mediaArtist: String? = null,
+    val mediaAlbum: String? = null,
+    val entityPicture: String? = null,
+    val volumeLevel: Double? = null
 )
 
 data class MusicStateData(
@@ -378,6 +381,44 @@ class HomeApiManager(
                 conn?.disconnect()
             }
             handler.post { onResult(result) }
+        }.start()
+    }
+
+    fun fetchAlbumArt(urlOrPath: String, onResult: (android.graphics.Bitmap?) -> Unit) {
+        if (urlOrPath.isBlank()) {
+            handler.post { onResult(null) }
+            return
+        }
+        val baseUrl = preferences.getUrl().trimEnd('/')
+        val token = preferences.getToken()
+        val fullUrl = if (urlOrPath.startsWith("http://") || urlOrPath.startsWith("https://")) {
+            urlOrPath
+        } else {
+            "$baseUrl${if (urlOrPath.startsWith("/")) "" else "/"}$urlOrPath"
+        }
+
+        Thread {
+            var conn: HttpURLConnection? = null
+            val bitmap: android.graphics.Bitmap? = try {
+                conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    if (!urlOrPath.startsWith("http")) {
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                }
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                conn?.disconnect()
+            }
+            handler.post { onResult(bitmap) }
         }.start()
     }
 
@@ -1014,13 +1055,22 @@ class HomeApiManager(
                     if (!seenNames.add(normalized)) continue
                     val title = obj.optString("mediaTitle", "").takeIf { it.isNotBlank() && it != "null" }
                     val artist = obj.optString("mediaArtist", "").takeIf { it.isNotBlank() && it != "null" }
+                    val album = obj.optString("mediaAlbum", "").takeIf { it.isNotBlank() && it != "null" }
+                    val picture = obj.optString("entityPicture", "").takeIf { it.isNotBlank() && it != "null" }
+                        ?: obj.optString("albumArtUrl", "").takeIf { it.isNotBlank() && it != "null" }
+                    val volume = if (obj.has("volumeLevel") && !obj.isNull("volumeLevel")) {
+                        obj.optDouble("volumeLevel").takeIf { !it.isNaN() }
+                    } else null
                     add(
                         MusicMediaPlayerItem(
                             entityId = obj.optString("entityId", ""),
                             name = name,
                             state = obj.optString("state", "OFF").uppercase(Locale.US),
                             mediaTitle = title,
-                            mediaArtist = artist
+                            mediaArtist = artist,
+                            mediaAlbum = album,
+                            entityPicture = picture,
+                            volumeLevel = volume
                         )
                     )
                 }
