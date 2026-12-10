@@ -37,9 +37,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +123,12 @@ fun MoviePickerScreen(
             targetValue = 1f,
             animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
         )
+    }
+
+    LaunchedEffect(pickedMovie?.id) {
+        if (pickedMovie != null && !isSpinning) {
+            runCatching { primaryActionFocusRequester.requestFocus() }
+        }
     }
 
     LaunchedEffect(pickedMovie?.id, pickedMovie?.posterUrl) {
@@ -255,6 +263,7 @@ fun MoviePickerScreen(
                         isSpinning = isSpinning,
                         cardScale = cardScale.value,
                         diceRotation = diceRotation.value,
+                        primaryActionFocusRequester = primaryActionFocusRequester,
                         onPlay = { launchInJellyfin(context, pickedMovie!!) },
                         onSpinAgain = { if (!isSpinning) spinTrigger++ }
                     )
@@ -311,6 +320,7 @@ private fun PickedMovieCard(
     isSpinning: Boolean,
     cardScale: Float,
     diceRotation: Float,
+    primaryActionFocusRequester: FocusRequester,
     onPlay: () -> Unit,
     onSpinAgain: () -> Unit
 ) {
@@ -348,12 +358,46 @@ private fun PickedMovieCard(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Text(
-                    text = movie.title.take(2).uppercase(),
-                    color = colors.textSecondary,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    colors.surfaceElevated,
+                                    colors.accent.copy(alpha = 0.18f)
+                                )
+                            )
+                        )
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "🎬",
+                            fontSize = 38.sp
+                        )
+                        Text(
+                            text = movie.title,
+                            color = colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        movie.year?.let {
+                            Text(
+                                text = it.toString(),
+                                color = colors.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -421,12 +465,14 @@ private fun PickedMovieCard(
                     TvActionButton(
                         label = "Play in Jellyfin",
                         isPrimary = true,
+                        focusRequester = primaryActionFocusRequester,
                         onClick = onPlay
                     )
                 }
                 TvActionButton(
                     label = if (isSpinning) "Rolling..." else "Spin Again",
                     isPrimary = !movie.isInJellyfin,
+                    focusRequester = if (!movie.isInJellyfin) primaryActionFocusRequester else null,
                     leadingIcon = if (isSpinning) "🎲" else null,
                     iconRotation = diceRotation,
                     onClick = onSpinAgain
@@ -473,21 +519,30 @@ private fun TvActionButton(
     var focused by remember { mutableStateOf(false) }
 
     val bgColor = when {
-        isPrimary && focused -> colors.accent
-        isPrimary -> colors.accent.copy(alpha = 0.85f)
-        focused -> colors.surfaceElevated
+        focused -> colors.accent
+        isPrimary -> colors.surfaceElevated
         else -> colors.surface
     }
-    val textColor = if (isPrimary) Color(0xFF06101C) else colors.textPrimary
+    val textColor = if (focused) colors.onAccent else colors.textPrimary
+    val borderColor = when {
+        focused -> colors.textPrimary
+        isPrimary -> colors.accent.copy(alpha = 0.55f)
+        else -> colors.surfaceElevated
+    }
 
     Box(
         modifier = Modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .graphicsLayer {
+                val scale = if (focused) 1.05f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(10.dp))
             .background(bgColor)
             .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) colors.accent else colors.surfaceElevated,
+                width = if (focused) 3.dp else 1.dp,
+                color = borderColor,
                 shape = RoundedCornerShape(10.dp)
             )
             .onFocusChanged { focused = it.isFocused }
