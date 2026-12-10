@@ -29,6 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -89,6 +92,15 @@ fun MusicScreen(
     var selectedPlaylist by remember { mutableStateOf(MUSIC_PLAYLISTS.first()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val refreshFocus = remember { FocusRequester() }
+    val speaker0Focus = remember { FocusRequester() }
+    val speaker1Focus = remember { FocusRequester() }
+    val playlist0Focus = remember { FocusRequester() }
+    val playlist1Focus = remember { FocusRequester() }
+    val playFocus = remember { FocusRequester() }
+    val stop0Focus = remember { FocusRequester() }
+    val stop1Focus = remember { FocusRequester() }
+
     fun refreshState() {
         if (!homeApiConfigured) return
         onLoadMusicState { result ->
@@ -136,7 +148,12 @@ fun MusicScreen(
             MusicActionButton(
                 label = "Refresh",
                 enabled = homeApiConfigured,
-                onClick = { refreshState() }
+                onClick = { refreshState() },
+                modifier = Modifier
+                    .focusRequester(refreshFocus)
+                    .focusProperties {
+                        down = if (speakers.isNotEmpty()) speaker0Focus else playlist0Focus
+                    }
             )
         }
 
@@ -170,9 +187,18 @@ fun MusicScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                speakers.forEach { speaker ->
+                speakers.forEachIndexed { index, speaker ->
+                    val req = if (index == 0) speaker0Focus else speaker1Focus
                     SpeakerToggleChip(
                         speaker = speaker,
+                        modifier = Modifier
+                            .focusRequester(req)
+                            .focusProperties {
+                                up = refreshFocus
+                                down = if (index == 0) playlist0Focus else playlist1Focus
+                                if (index == 0 && speakers.size > 1) right = speaker1Focus
+                                if (index == 1) left = speaker0Focus
+                            },
                         onClick = {
                             val previousSpeakers = speakers
                             speakers = speakers.map {
@@ -212,12 +238,24 @@ fun MusicScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                MUSIC_PLAYLISTS.forEach { playlist ->
+                MUSIC_PLAYLISTS.forEachIndexed { index, playlist ->
+                    val req = if (index == 0) playlist0Focus else playlist1Focus
                     PlaylistCard(
                         title = playlist.title,
                         selected = selectedPlaylist.mediaId == playlist.mediaId,
                         onClick = { selectedPlaylist = playlist },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(req)
+                            .focusProperties {
+                                up = if (index == 0 && speakers.isNotEmpty()) speaker0Focus
+                                else if (index == 1 && speakers.size > 1) speaker1Focus
+                                else if (speakers.isNotEmpty()) speaker0Focus
+                                else refreshFocus
+                                down = playFocus
+                                if (index == 0) right = playlist1Focus
+                                if (index == 1) left = playlist0Focus
+                            }
                     )
                 }
             }
@@ -225,6 +263,12 @@ fun MusicScreen(
             MusicActionButton(
                 label = "Play",
                 accent = true,
+                modifier = Modifier
+                    .focusRequester(playFocus)
+                    .focusProperties {
+                        up = playlist0Focus
+                        if (mediaPlayers.isNotEmpty()) down = stop0Focus
+                    },
                 onClick = {
                     val data = JSONObject().apply {
                         put("media_id", selectedPlaylist.mediaId)
@@ -266,10 +310,18 @@ fun MusicScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    mediaPlayers.forEach { player ->
+                    mediaPlayers.forEachIndexed { index, player ->
+                        val stopReq = if (index == 0) stop0Focus else stop1Focus
                         NowPlayingCard(
                             player = player,
                             onLoadAlbumArt = onLoadAlbumArt,
+                            stopModifier = Modifier
+                                .focusRequester(stopReq)
+                                .focusProperties {
+                                    up = playFocus
+                                    if (index == 0 && mediaPlayers.size > 1) right = stop1Focus
+                                    if (index == 1) left = stop0Focus
+                                },
                             onStop = {
                                 onSendCommand(
                                     "stop-${System.currentTimeMillis()}",
@@ -298,6 +350,7 @@ fun MusicScreen(
 @Composable
 private fun SpeakerToggleChip(
     speaker: MusicSpeakerItem,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = TvTheme.colors
@@ -307,7 +360,7 @@ private fun SpeakerToggleChip(
     val borderColor = if (speaker.isOn) colors.accent else colors.divider
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(shape)
             .background(bgColor)
             .border(1.dp, borderColor, shape)
@@ -376,7 +429,8 @@ private fun NowPlayingCard(
     player: MusicMediaPlayerItem,
     onLoadAlbumArt: (urlOrPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
     onStop: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stopModifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
     val shape = RoundedCornerShape(14.dp)
@@ -492,7 +546,8 @@ private fun NowPlayingCard(
 
                 MusicActionButton(
                     label = "Stop",
-                    onClick = onStop
+                    onClick = onStop,
+                    modifier = stopModifier
                 )
             }
         }
@@ -505,6 +560,7 @@ private fun MusicActionButton(
     label: String,
     accent: Boolean = false,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = TvTheme.colors
@@ -514,7 +570,7 @@ private fun MusicActionButton(
     val textColor = if (accent) colors.onAccent else colors.textPrimary
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(shape)
             .background(bgColor)
             .border(1.dp, colors.divider, shape)
