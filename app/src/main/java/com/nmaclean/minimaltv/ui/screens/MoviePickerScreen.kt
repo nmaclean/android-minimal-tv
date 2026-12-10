@@ -131,12 +131,17 @@ fun MoviePickerScreen(
         }
     }
 
-    LaunchedEffect(pickedMovie?.id, pickedMovie?.posterUrl) {
+    LaunchedEffect(pickedMovie?.id, pickedMovie?.posterUrl, isSpinning) {
         posterBitmap = null
-        val url = pickedMovie?.posterUrl
+        if (isSpinning) return@LaunchedEffect
+        val movie = pickedMovie ?: return@LaunchedEffect
+        val url = movie.posterUrl
         if (!url.isNullOrBlank()) {
+            val requestedId = movie.id
             homeApiManager.fetchAlbumArt(url) { bmp ->
-                posterBitmap = bmp
+                if (pickedMovie?.id == requestedId) {
+                    posterBitmap = bmp
+                }
             }
         }
     }
