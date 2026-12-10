@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -48,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import com.nmaclean.minimaltv.HomeApiManager
@@ -474,10 +478,10 @@ private fun PickedMovieCard(
                     )
                 }
                 TvActionButton(
-                    label = if (isSpinning) "Rolling..." else "Spin Again",
+                    label = if (isSpinning) "Picking..." else "Try Again",
                     isPrimary = !movie.isInJellyfin,
                     focusRequester = spinAgainFocusRequester,
-                    leadingIcon = if (isSpinning) "🎲" else null,
+                    showDiceIcon = true,
                     iconRotation = diceRotation,
                     onClick = onSpinAgain
                 )
@@ -515,7 +519,7 @@ private fun TvActionButton(
     label: String,
     isPrimary: Boolean,
     focusRequester: FocusRequester? = null,
-    leadingIcon: String? = null,
+    showDiceIcon: Boolean = false,
     iconRotation: Float = 0f,
     onClick: () -> Unit
 ) {
@@ -558,11 +562,12 @@ private fun TvActionButton(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (leadingIcon != null) {
-                Text(
-                    text = leadingIcon,
-                    fontSize = 15.sp,
-                    modifier = Modifier.graphicsLayer { rotationZ = iconRotation }
+            if (showDiceIcon) {
+                DiceIcon(
+                    tint = textColor,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = iconRotation }
                 )
             }
             Text(
@@ -571,6 +576,37 @@ private fun TvActionButton(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+@Composable
+private fun DiceIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        drawRoundRect(
+            color = tint.copy(alpha = 0.22f),
+            cornerRadius = CornerRadius(w * 0.22f, h * 0.22f)
+        )
+        drawRoundRect(
+            color = tint,
+            cornerRadius = CornerRadius(w * 0.22f, h * 0.22f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.1f)
+        )
+        val r = w * 0.09f
+        val pips = listOf(
+            Offset(w * 0.30f, h * 0.30f),
+            Offset(w * 0.70f, h * 0.30f),
+            Offset(w * 0.50f, h * 0.50f),
+            Offset(w * 0.30f, h * 0.70f),
+            Offset(w * 0.70f, h * 0.70f)
+        )
+        pips.forEach { center ->
+            drawCircle(color = tint, radius = r, center = center)
         }
     }
 }
