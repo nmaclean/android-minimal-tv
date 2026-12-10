@@ -158,6 +158,8 @@ class MainActivity : ComponentActivity() {
                 destination = TvNavDestination.APPS
             } else if (destination == TvNavDestination.CAMERAS && !featureFlags.camerasEnabled) {
                 destination = TvNavDestination.APPS
+            } else if (destination == TvNavDestination.CHRISTMAS && !featureFlags.moviePickerEnabled) {
+                destination = TvNavDestination.APPS
             }
         }
 
@@ -223,9 +225,14 @@ class MainActivity : ComponentActivity() {
                             homeApiManager.sendMusicCommand(commandId, entityId, domain, service, data, cb)
                         }
                     )
-                    TvNavDestination.CHRISTMAS -> MoviePickerScreen(
-                        homeApiManager = homeApiManager
-                    )
+                    TvNavDestination.CHRISTMAS -> {
+                        val seasonTheme = MoviePickerSeasonTheme.fromId(featureFlags.moviePickerTheme)
+                        MoviePickerScreen(
+                            homeApiManager = homeApiManager,
+                            seasonTheme = seasonTheme.id,
+                            seasonTitle = seasonTheme.screenTitle
+                        )
+                    }
                     TvNavDestination.APPS, TvNavDestination.SETTINGS -> AppsScreen(
                         apps = apps,
                         dashboard = dashboard,
@@ -244,6 +251,7 @@ class MainActivity : ComponentActivity() {
                 showInputs = hasHdmiInputs,
                 showSmartHome = featureFlags.homeEnabled,
                 showCameras = featureFlags.camerasEnabled,
+                showMoviePicker = featureFlags.moviePickerEnabled,
                 modifier = Modifier.align(Alignment.CenterStart)
             )
         }

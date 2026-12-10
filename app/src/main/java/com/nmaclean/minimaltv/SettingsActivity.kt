@@ -354,6 +354,35 @@ class SettingsActivity : ComponentActivity() {
                         }
                     )
                 }
+                item {
+                    SettingsRowItem(
+                        title = "Movie Picker",
+                        summary = "Show Movie Picker tab in the side navigation rail",
+                        badgeText = if (featureFlags.moviePickerEnabled) "On" else "Off",
+                        onClick = {
+                            FeatureRepository.setMoviePickerEnabled(
+                                this@SettingsActivity,
+                                !featureFlags.moviePickerEnabled
+                            )
+                        }
+                    )
+                }
+                item {
+                    val currentTheme = MoviePickerSeasonTheme.fromId(featureFlags.moviePickerTheme)
+                    SettingsRowItem(
+                        title = "Movie Picker Theme",
+                        summary = "Tap to cycle seasonal themes (Christmas, Halloween, Family, Date Night...)",
+                        badgeText = currentTheme.label,
+                        onClick = {
+                            val themes = MoviePickerSeasonTheme.entries
+                            val nextIndex = (themes.indexOf(currentTheme) + 1) % themes.size
+                            FeatureRepository.setMoviePickerTheme(
+                                this@SettingsActivity,
+                                themes[nextIndex].id
+                            )
+                        }
+                    )
+                }
 
                 item {
                     Spacer(modifier = Modifier.height(8.dp))

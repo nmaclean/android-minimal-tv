@@ -8,7 +8,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class FeatureFlags(
     val homeEnabled: Boolean = false,
-    val camerasEnabled: Boolean = false
+    val camerasEnabled: Boolean = false,
+    val moviePickerEnabled: Boolean = false,
+    val moviePickerTheme: String = MoviePickerSeasonTheme.CHRISTMAS.id
 )
 
 /**
@@ -25,9 +27,17 @@ class FeaturePreferences internal constructor(
 
     fun isCamerasEnabled(): Boolean = prefs.getBoolean(KEY_CAMERAS_ENABLED, false)
 
+    fun isMoviePickerEnabled(): Boolean = prefs.getBoolean(KEY_MOVIE_PICKER_ENABLED, false)
+
+    fun getMoviePickerTheme(): String =
+        prefs.getString(KEY_MOVIE_PICKER_THEME, MoviePickerSeasonTheme.CHRISTMAS.id)
+            ?: MoviePickerSeasonTheme.CHRISTMAS.id
+
     fun getFlags(): FeatureFlags = FeatureFlags(
         homeEnabled = isHomeEnabled(),
-        camerasEnabled = isCamerasEnabled()
+        camerasEnabled = isCamerasEnabled(),
+        moviePickerEnabled = isMoviePickerEnabled(),
+        moviePickerTheme = getMoviePickerTheme()
     )
 
     fun setHomeEnabled(enabled: Boolean): FeatureFlags {
@@ -40,10 +50,22 @@ class FeaturePreferences internal constructor(
         return getFlags()
     }
 
+    fun setMoviePickerEnabled(enabled: Boolean): FeatureFlags {
+        prefs.edit().putBoolean(KEY_MOVIE_PICKER_ENABLED, enabled).apply()
+        return getFlags()
+    }
+
+    fun setMoviePickerTheme(themeId: String): FeatureFlags {
+        prefs.edit().putString(KEY_MOVIE_PICKER_THEME, themeId).apply()
+        return getFlags()
+    }
+
     companion object {
         private const val PREFS_NAME = "minimal_tv_feature_prefs"
         private const val KEY_HOME_ENABLED = "home_enabled"
         private const val KEY_CAMERAS_ENABLED = "cameras_enabled"
+        private const val KEY_MOVIE_PICKER_ENABLED = "movie_picker_enabled"
+        private const val KEY_MOVIE_PICKER_THEME = "movie_picker_theme"
     }
 }
 
@@ -64,5 +86,13 @@ object FeatureRepository {
 
     fun setCamerasEnabled(context: Context, enabled: Boolean) {
         _flags.value = FeaturePreferences(context).setCamerasEnabled(enabled)
+    }
+
+    fun setMoviePickerEnabled(context: Context, enabled: Boolean) {
+        _flags.value = FeaturePreferences(context).setMoviePickerEnabled(enabled)
+    }
+
+    fun setMoviePickerTheme(context: Context, themeId: String) {
+        _flags.value = FeaturePreferences(context).setMoviePickerTheme(themeId)
     }
 }

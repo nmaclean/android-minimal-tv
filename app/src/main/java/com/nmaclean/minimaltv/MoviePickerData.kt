@@ -3,6 +3,26 @@ package com.nmaclean.minimaltv
 import java.util.Locale
 import kotlin.random.Random
 
+enum class MoviePickerSeasonTheme(
+    val id: String,
+    val label: String,
+    val screenTitle: String
+) {
+    CHRISTMAS("christmas", "Christmas", "Christmas Movie Picker"),
+    HALLOWEEN("halloween", "Halloween", "Halloween Movie Picker"),
+    FAMILY_NIGHT("family", "Family Night", "Family Night Movie Picker"),
+    DATE_NIGHT("romance", "Date Night", "Date Night Movie Picker"),
+    SCI_FI("sci-fi", "Sci-Fi", "Sci-Fi Movie Picker"),
+    COMEDY("comedy", "Comedy", "Comedy Movie Picker"),
+    ACTION("action", "Action", "Action Movie Picker"),
+    ALL("all", "All Movies", "Movie Picker");
+
+    companion object {
+        fun fromId(id: String?): MoviePickerSeasonTheme =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: CHRISTMAS
+    }
+}
+
 enum class MoviePickerFilter(val label: String) {
     ALL("All"),
     FAMILY("Family"),
