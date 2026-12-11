@@ -239,6 +239,8 @@ fun MusicScreen(
                     val req = modeFocusRequesters[index]
                     PlaylistCard(
                         title = mode.label,
+                        imageUrl = mode.imageUrl,
+                        onLoadAlbumArt = onLoadAlbumArt,
                         selected = selectedMode?.id == mode.id,
                         onClick = { selectedMode = mode },
                         modifier = Modifier
@@ -413,12 +415,23 @@ private val MODE_PALETTE = listOf(
 @Composable
 private fun PlaylistCard(
     title: String,
+    imageUrl: String?,
+    onLoadAlbumArt: (urlOrPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
+    var artwork by remember(imageUrl) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(imageUrl) {
+        if (imageUrl.isNullOrBlank()) {
+            artwork = null
+        } else {
+            onLoadAlbumArt(imageUrl) { bmp -> artwork = bmp }
+        }
+    }
     val shape = RoundedCornerShape(14.dp)
     val accentColor = MODE_PALETTE[kotlin.math.abs(title.hashCode()) % MODE_PALETTE.size]
     val bgBrush = if (selected) {
@@ -453,17 +466,26 @@ private fun PlaylistCard(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(accentColor.copy(alpha = if (selected) 0.35f else 0.2f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_nav_music),
-                contentDescription = null,
-                tint = if (selected) Color.White else accentColor,
-                modifier = Modifier.size(18.dp)
-            )
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork!!.asImageBitmap(),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_nav_music),
+                    contentDescription = null,
+                    tint = if (selected) Color.White else accentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Text(
             text = title,

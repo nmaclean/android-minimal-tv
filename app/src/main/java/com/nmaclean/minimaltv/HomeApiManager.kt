@@ -39,7 +39,8 @@ data class MusicMediaPlayerItem(
 data class MusicModeItem(
     val id: String,
     val label: String,
-    val mediaId: String
+    val mediaId: String,
+    val imageUrl: String? = null
 )
 
 data class MusicStateData(
@@ -1093,12 +1094,14 @@ class HomeApiManager(
                     val id = obj.optString("id", "")
                     val label = obj.optString("label", "")
                     val mediaId = obj.optString("mediaId", "")
+                    val imageUrl = obj.optString("imageUrl", "").takeIf { it.isNotBlank() && it != "null" }
                     if (id.isBlank() || label.isBlank() || mediaId.isBlank()) continue
                     add(
                         MusicModeItem(
                             id = id,
                             label = label,
-                            mediaId = mediaId
+                            mediaId = mediaId,
+                            imageUrl = imageUrl
                         )
                     )
                 }
