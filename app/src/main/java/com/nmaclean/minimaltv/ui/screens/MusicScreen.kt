@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -257,7 +259,7 @@ fun MusicScreen(
             }
 
             MusicActionButton(
-                label = "Play",
+                label = selectedMode?.let { "▶  Play ${it.label}" } ?: "▶  Play",
                 accent = true,
                 enabled = selectedMode != null,
                 modifier = Modifier
@@ -353,37 +355,59 @@ private fun SpeakerToggleChip(
 ) {
     val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
-    val bgColor = if (speaker.isOn) colors.accent.copy(alpha = 0.2f) else colors.surface
-    val borderColor = if (speaker.isOn) colors.accent else colors.divider
+    val shape = RoundedCornerShape(14.dp)
+    val activeGreen = Color(0xFF34D399)
+    val bgColor = if (speaker.isOn) activeGreen.copy(alpha = 0.18f) else colors.surface
+    val borderColor = if (speaker.isOn) activeGreen.copy(alpha = 0.7f) else colors.divider
 
     Row(
         modifier = modifier
             .clip(shape)
             .background(bgColor)
-            .border(1.dp, borderColor, shape)
-            .focusCyanBorder(isFocused, 12.dp)
+            .border(1.5.dp, borderColor, shape)
+            .focusCyanBorder(isFocused, 14.dp)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(enabled = speaker.available, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(if (speaker.isOn) activeGreen else colors.textMuted)
+        )
         Text(
             text = speaker.name,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             color = colors.textPrimary
         )
-        Text(
-            text = if (speaker.isOn) "ON" else "OFF",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (speaker.isOn) colors.accent else colors.textSecondary
-        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (speaker.isOn) activeGreen.copy(alpha = 0.25f) else colors.surfaceElevated)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = if (speaker.isOn) "ON" else "OFF",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (speaker.isOn) activeGreen else colors.textSecondary
+            )
+        }
     }
 }
+
+private val MODE_PALETTE = listOf(
+    Color(0xFF8B5CF6), // Violet
+    Color(0xFF06B6D4), // Cyan
+    Color(0xFFF59E0B), // Amber
+    Color(0xFFEC4899), // Pink
+    Color(0xFF10B981)  // Emerald
+)
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -396,28 +420,68 @@ private fun PlaylistCard(
     val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    val bgColor = if (selected) colors.accent.copy(alpha = 0.18f) else colors.surface
-    val borderColor = if (selected) colors.accent else colors.divider
+    val accentColor = MODE_PALETTE[kotlin.math.abs(title.hashCode()) % MODE_PALETTE.size]
+    val bgBrush = if (selected) {
+        Brush.linearGradient(
+            colors = listOf(
+                accentColor.copy(alpha = 0.34f),
+                accentColor.copy(alpha = 0.14f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                accentColor.copy(alpha = 0.12f),
+                colors.surface
+            )
+        )
+    }
+    val borderColor = if (selected) accentColor else accentColor.copy(alpha = 0.35f)
 
-    Box(
+    Row(
         modifier = modifier
             .clip(shape)
-            .background(bgColor)
-            .border(1.5.dp, borderColor, shape)
+            .background(bgBrush)
+            .border(if (selected) 2.dp else 1.dp, borderColor, shape)
             .focusCyanBorder(isFocused, 14.dp)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(accentColor.copy(alpha = if (selected) 0.35f else 0.2f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_nav_music),
+                contentDescription = null,
+                tint = if (selected) Color.White else accentColor,
+                modifier = Modifier.size(18.dp)
+            )
+        }
         Text(
             text = title,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.textPrimary,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(accentColor)
+            )
+        }
     }
 }
 
@@ -448,11 +512,15 @@ private fun NowPlayingCard(
         .filter { it.isNotBlank() }
         .joinToString(" • ")
 
+    val isPlaying = player.state == "PLAYING"
+    val activeGreen = Color(0xFF34D399)
+    val cardBorder = if (isPlaying) activeGreen.copy(alpha = 0.55f) else colors.divider
+
     Row(
         modifier = modifier
             .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.divider, shape)
+            .border(if (isPlaying) 1.5.dp else 1.dp, cardBorder, shape)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -503,12 +571,22 @@ private fun NowPlayingCard(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = player.state,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (player.state == "PLAYING") colors.accent else colors.textSecondary
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (player.state == "PLAYING") Color(0xFF34D399).copy(alpha = 0.2f)
+                            else colors.surfaceElevated
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (player.state == "PLAYING") "● PLAYING" else player.state,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (player.state == "PLAYING") Color(0xFF34D399) else colors.textSecondary
+                    )
+                }
             }
 
             Text(
@@ -544,6 +622,7 @@ private fun NowPlayingCard(
 
                 MusicActionButton(
                     label = "Stop",
+                    danger = true,
                     onClick = onStop,
                     modifier = stopModifier
                 )
@@ -557,6 +636,7 @@ private fun NowPlayingCard(
 private fun MusicActionButton(
     label: String,
     accent: Boolean = false,
+    danger: Boolean = false,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -564,11 +644,22 @@ private fun MusicActionButton(
     val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
-    val bgColor = if (accent) colors.accent else colors.surface
-    val textColor = if (accent) colors.onAccent else colors.textPrimary
+    val dangerRed = Color(0xFFF87171)
+    val bgColor = when {
+        accent -> colors.accent
+        danger -> dangerRed.copy(alpha = 0.16f)
+        else -> colors.surface
+    }
+    val textColor = when {
+        accent -> colors.onAccent
+        danger -> dangerRed
+        else -> colors.textPrimary
+    }
     val borderColor = when {
         accent && isFocused -> Color.White
+        danger && isFocused -> dangerRed
         isFocused -> colors.accent
+        danger -> dangerRed.copy(alpha = 0.45f)
         else -> colors.divider
     }
     val borderWidth = if (isFocused) 2.5.dp else 1.dp
