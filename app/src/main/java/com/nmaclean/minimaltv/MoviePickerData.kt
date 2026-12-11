@@ -25,11 +25,13 @@ enum class MoviePickerSeasonTheme(
 
 enum class MoviePickerFilter(val label: String) {
     ALL("All"),
+    LATEST("Latest"),
     FAMILY("Family"),
     COMEDY("Comedy"),
     CLASSIC("Classic"),
     UNDER_90M("Under 90m"),
-    UNWATCHED("Unwatched")
+    UNWATCHED("Unwatched"),
+    NOT_IN_JELLYFIN("Not in Jellyfin")
 }
 
 data class MoviePickerItem(
@@ -49,6 +51,7 @@ data class MoviePickerItem(
 
     fun matchesFilter(filter: MoviePickerFilter): Boolean = when (filter) {
         MoviePickerFilter.ALL -> true
+        MoviePickerFilter.LATEST -> year != null && year >= 2020
         MoviePickerFilter.FAMILY -> genres.any {
             val g = it.lowercase(Locale.US)
             g.contains("family") || g.contains("animation") || g.contains("kids")
@@ -61,6 +64,7 @@ data class MoviePickerItem(
         }
         MoviePickerFilter.UNDER_90M -> runtimeMinutes != null && runtimeMinutes in 1..90
         MoviePickerFilter.UNWATCHED -> !watched
+        MoviePickerFilter.NOT_IN_JELLYFIN -> !isInJellyfin
     }
 }
 
