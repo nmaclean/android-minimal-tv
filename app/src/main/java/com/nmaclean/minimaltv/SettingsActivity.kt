@@ -1,5 +1,10 @@
 package com.nmaclean.minimaltv
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -508,6 +513,7 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun VideoUrlDialog(
         initialUrl: String,
@@ -516,6 +522,14 @@ class SettingsActivity : ComponentActivity() {
     ) {
         val colors = TvTheme.colors
         var text by remember { mutableStateOf(initialUrl) }
+        val textFieldFocus = remember { FocusRequester() }
+        val cancelFocus = remember { FocusRequester() }
+        val saveFocus = remember { FocusRequester() }
+
+        LaunchedEffect(Unit) {
+            runCatching { textFieldFocus.requestFocus() }
+        }
+
         androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
             Column(
                 modifier = Modifier
@@ -546,6 +560,15 @@ class SettingsActivity : ComponentActivity() {
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.accent),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(textFieldFocus)
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionDown) {
+                                runCatching { saveFocus.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
+                        }
                         .background(colors.bgTop, RoundedCornerShape(8.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 )
@@ -553,11 +576,17 @@ class SettingsActivity : ComponentActivity() {
                     horizontalArrangement = Arrangement.End,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    androidx.tv.material3.Button(onClick = onDismiss) {
+                    androidx.tv.material3.Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.focusRequester(cancelFocus)
+                    ) {
                         Text("Cancel")
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    androidx.tv.material3.Button(onClick = { onSave(text) }) {
+                    androidx.tv.material3.Button(
+                        onClick = { onSave(text) },
+                        modifier = Modifier.focusRequester(saveFocus)
+                    ) {
                         Text("Save")
                     }
                 }
