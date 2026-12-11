@@ -1,5 +1,7 @@
 package com.nmaclean.minimaltv.ui.components
 
+import android.net.Uri
+import android.widget.VideoView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.ScreensaverTheme
 import com.nmaclean.minimaltv.ui.theme.TvTheme
@@ -71,6 +74,7 @@ private data class AmbientParticle(
 fun ScreensaverOverlay(
     visible: Boolean,
     theme: ScreensaverTheme = ScreensaverTheme.MINIMAL_CLOCK,
+    customVideoUrl: String = "",
     onDismiss: () -> Unit
 ) {
     AnimatedVisibility(
@@ -121,41 +125,58 @@ fun ScreensaverOverlay(
                     onClick = onDismiss
                 )
         ) {
-            if (theme != ScreensaverTheme.MINIMAL_CLOCK) {
-                ScreensaverSceneCanvas(theme = theme)
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset { animatedOffset }
-            ) {
-                Text(
-                    text = timeText,
-                    color = colors.textPrimary.copy(alpha = 0.92f),
-                    fontSize = 84.sp,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = (-2).sp
+            val isPlayingCustomVideo = theme == ScreensaverTheme.CUSTOM_VIDEO && customVideoUrl.isNotBlank()
+            if (isPlayingCustomVideo) {
+                AndroidView(
+                    factory = { context ->
+                        VideoView(context).apply {
+                            setVideoURI(Uri.parse(customVideoUrl))
+                            setOnPreparedListener { mp ->
+                                mp.isLooping = true
+                                start()
+                            }
+                            setOnErrorListener { _, _, _ -> true }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                if (theme != ScreensaverTheme.MINIMAL_CLOCK && theme != ScreensaverTheme.CUSTOM_VIDEO) {
+                    ScreensaverSceneCanvas(theme = theme)
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset { animatedOffset }
+                ) {
+                    Text(
+                        text = timeText,
+                        color = colors.textPrimary.copy(alpha = 0.92f),
+                        fontSize = 84.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-2).sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = dateText,
+                        color = colors.accent.copy(alpha = 0.80f),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+
                 Text(
-                    text = dateText,
-                    color = colors.accent.copy(alpha = 0.80f),
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Normal
+                    text = "Press any button to wake",
+                    color = colors.textSecondary.copy(alpha = 0.45f),
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 36.dp)
                 )
             }
-
-            Text(
-                text = "Press any button to wake",
-                color = colors.textSecondary.copy(alpha = 0.45f),
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 36.dp)
-            )
         }
     }
 }
@@ -215,6 +236,7 @@ private fun ScreensaverSceneCanvas(theme: ScreensaverTheme) {
             )
             ScreensaverTheme.CHRISTMAS -> drawChristmasScene(progress, particles)
             ScreensaverTheme.HALLOWEEN -> drawHalloweenScene(progress, particles)
+            ScreensaverTheme.CUSTOM_VIDEO -> Unit
         }
     }
 }
