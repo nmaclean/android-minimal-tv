@@ -40,7 +40,8 @@ data class MusicModeItem(
     val id: String,
     val label: String,
     val mediaId: String,
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val isLive: Boolean = false
 )
 
 data class MusicStateData(
@@ -1095,13 +1096,15 @@ class HomeApiManager(
                     val label = obj.optString("label", "")
                     val mediaId = obj.optString("mediaId", "")
                     val imageUrl = obj.optString("imageUrl", "").takeIf { it.isNotBlank() && it != "null" }
+                    val isLive = obj.optBoolean("isLive", false)
                     if (id.isBlank() || label.isBlank() || mediaId.isBlank()) continue
                     add(
                         MusicModeItem(
                             id = id,
                             label = label,
                             mediaId = mediaId,
-                            imageUrl = imageUrl
+                            imageUrl = imageUrl,
+                            isLive = isLive
                         )
                     )
                 }

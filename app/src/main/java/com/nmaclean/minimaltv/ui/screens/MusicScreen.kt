@@ -78,11 +78,13 @@ fun MusicScreen(
     var musicModes by remember { mutableStateOf<List<MusicModeItem>>(emptyList()) }
     var mediaPlayers by remember { mutableStateOf<List<MusicMediaPlayerItem>>(emptyList()) }
     var selectedMode by remember { mutableStateOf<MusicModeItem?>(null) }
+    var shuffleEnabled by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val refreshFocus = remember { FocusRequester() }
     val speakerFocusRequesters = remember(speakers.size) { List(speakers.size) { FocusRequester() } }
     val modeFocusRequesters = remember(musicModes.size) { List(musicModes.size) { FocusRequester() } }
+    val shuffleFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val stopFocusRequesters = remember(mediaPlayers.size) { List(mediaPlayers.size) { FocusRequester() } }
 
@@ -260,36 +262,75 @@ fun MusicScreen(
                 }
             }
 
-            MusicActionButton(
-                label = selectedMode?.let { "▶  Play ${it.label}" } ?: "▶  Play",
-                accent = true,
-                enabled = selectedMode != null,
-                modifier = Modifier
-                    .focusRequester(playFocus)
-                    .focusProperties {
-                        up = if (modeFocusRequesters.isNotEmpty()) modeFocusRequesters.first() else refreshFocus
-                        if (stopFocusRequesters.isNotEmpty()) down = stopFocusRequesters.first()
-                    },
-                onClick = {
-                    val mode = selectedMode ?: return@MusicActionButton
-                    val data = JSONObject().apply {
-                        put("media_id", mode.mediaId)
-                    }
-                    onSendCommand(
-                        "music-${System.currentTimeMillis()}",
-                        "script.play_selected_speakers",
-                        "script",
-                        "play_selected_speakers",
-                        data
-                    ) { result ->
-                        result.onSuccess {
-                            refreshState()
-                        }.onFailure { err ->
-                            errorMessage = err.message ?: "Failed to start playback"
+            val showShuffle = selectedMode != null && selectedMode?.isLive != true
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showShuffle) {
+                    ShuffleToggleChip(
+                        checked = shuffleEnabled,
+                        onClick = { shuffleEnabled = !shuffleEnabled },
+                        modifier = Modifier
+                            .focusRequester(shuffleFocus)
+                            .focusProperties {
+                                up = if (modeFocusRequesters.isNotEmpty()) modeFocusRequesters.first() else refreshFocus
+                                right = playFocus
+                                if (stopFocusRequesters.isNotEmpty()) down = stopFocusRequesters.first()
+                            }
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                MusicActionButton(
+                    label = selectedMode?.let { "▶  Play ${it.label}" } ?: "▶  Play",
+                    accent = true,
+                    enabled = selectedMode != null,
+                    modifier = Modifier
+                        .focusRequester(playFocus)
+                        .focusProperties {
+                            up = if (modeFocusRequesters.isNotEmpty()) modeFocusRequesters.last() else refreshFocus
+                            if (showShuffle) left = shuffleFocus
+                            if (stopFocusRequesters.isNotEmpty()) down = stopFocusRequesters.first()
+                        },
+                    onClick = {
+                        val mode = selectedMode ?: return@MusicActionButton
+                        if (!mode.isLive) {
+                            val shuffleData = JSONObject().apply {
+                                put("shuffle", shuffleEnabled)
+                            }
+                            mediaPlayers.forEach { mp ->
+                                onSendCommand(
+                                    "shuffle-${System.currentTimeMillis()}-${mp.entityId}",
+                                    mp.entityId,
+                                    "media_player",
+                                    "shuffle_set",
+                                    shuffleData
+                                ) { }
+                            }
+                        }
+                        val data = JSONObject().apply {
+                            put("media_id", mode.mediaId)
+                        }
+                        onSendCommand(
+                            "music-${System.currentTimeMillis()}",
+                            "script.play_selected_speakers",
+                            "script",
+                            "play_selected_speakers",
+                            data
+                        ) { result ->
+                            result.onSuccess {
+                                refreshState()
+                            }.onFailure { err ->
+                                errorMessage = err.message ?: "Failed to start playback"
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
 
         // 4. Now Playing
@@ -345,6 +386,58 @@ fun MusicScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ShuffleToggleChip(
+    checked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = TvTheme.colors
+    var isFocused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val bgColor = if (checked) colors.accent.copy(alpha = 0.2f) else colors.surface
+    val borderColor = if (checked) colors.accent else colors.divider
+
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(bgColor)
+            .border(1.5.dp, borderColor, shape)
+            .focusCyanBorder(isFocused, 12.dp)
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(if (checked) colors.accent else Color.Transparent)
+                .border(1.5.dp, if (checked) colors.accent else colors.textSecondary, RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) {
+                Text(
+                    text = "✓",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onAccent
+                )
+            }
+        }
+        Text(
+            text = "Shuffle playlist",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary
+        )
     }
 }
 
