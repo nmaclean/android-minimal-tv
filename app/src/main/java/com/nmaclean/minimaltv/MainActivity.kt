@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 ScreensaverOverlay(
                     visible = isScreensaverActive.value,
                     theme = ScreensaverTheme.fromId(featureFlags.screensaverTheme),
+                    customVideoUrl = featureFlags.screensaverVideoUrl,
                     onDismiss = {
                         lastInteractionMs.longValue = System.currentTimeMillis()
                         isScreensaverActive.value = false

@@ -29,7 +29,8 @@ enum class ScreensaverTheme(val id: String, val label: String) {
     AUTUMN_LEAVES("autumn_leaves", "Autumn Leaves"),
     WINTER_SNOW("winter_snow", "Winter Snow"),
     CHRISTMAS("christmas", "Christmas"),
-    HALLOWEEN("halloween", "Halloween");
+    HALLOWEEN("halloween", "Halloween"),
+    CUSTOM_VIDEO("custom_video", "Custom Video");
 
     companion object {
         fun fromId(id: String?): ScreensaverTheme =
@@ -43,7 +44,8 @@ data class FeatureFlags(
     val moviePickerEnabled: Boolean = false,
     val moviePickerTheme: String = MoviePickerSeasonTheme.CHRISTMAS.id,
     val screensaverTimeoutMinutes: Int = 0,
-    val screensaverTheme: String = ScreensaverTheme.MINIMAL_CLOCK.id
+    val screensaverTheme: String = ScreensaverTheme.MINIMAL_CLOCK.id,
+    val screensaverVideoUrl: String = ""
 )
 
 /**
@@ -73,13 +75,17 @@ class FeaturePreferences internal constructor(
         prefs.getString(KEY_SCREENSAVER_THEME, ScreensaverTheme.MINIMAL_CLOCK.id)
             ?: ScreensaverTheme.MINIMAL_CLOCK.id
 
+    fun getScreensaverVideoUrl(): String =
+        prefs.getString(KEY_SCREENSAVER_VIDEO_URL, "") ?: ""
+
     fun getFlags(): FeatureFlags = FeatureFlags(
         homeEnabled = isHomeEnabled(),
         camerasEnabled = isCamerasEnabled(),
         moviePickerEnabled = isMoviePickerEnabled(),
         moviePickerTheme = getMoviePickerTheme(),
         screensaverTimeoutMinutes = getScreensaverTimeoutMinutes(),
-        screensaverTheme = getScreensaverTheme()
+        screensaverTheme = getScreensaverTheme(),
+        screensaverVideoUrl = getScreensaverVideoUrl()
     )
 
     fun setHomeEnabled(enabled: Boolean): FeatureFlags {
@@ -112,6 +118,11 @@ class FeaturePreferences internal constructor(
         return getFlags()
     }
 
+    fun setScreensaverVideoUrl(url: String): FeatureFlags {
+        prefs.edit().putString(KEY_SCREENSAVER_VIDEO_URL, url.trim()).apply()
+        return getFlags()
+    }
+
     companion object {
         private const val PREFS_NAME = "minimal_tv_feature_prefs"
         private const val KEY_HOME_ENABLED = "home_enabled"
@@ -120,6 +131,7 @@ class FeaturePreferences internal constructor(
         private const val KEY_MOVIE_PICKER_THEME = "movie_picker_theme"
         private const val KEY_SCREENSAVER_TIMEOUT_MINUTES = "screensaver_timeout_minutes"
         private const val KEY_SCREENSAVER_THEME = "screensaver_theme"
+        private const val KEY_SCREENSAVER_VIDEO_URL = "screensaver_video_url"
     }
 }
 
@@ -156,5 +168,9 @@ object FeatureRepository {
 
     fun setScreensaverTheme(context: Context, themeId: String) {
         _flags.value = FeaturePreferences(context).setScreensaverTheme(themeId)
+    }
+
+    fun setScreensaverVideoUrl(context: Context, url: String) {
+        _flags.value = FeaturePreferences(context).setScreensaverVideoUrl(url)
     }
 }

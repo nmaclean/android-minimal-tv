@@ -287,6 +287,7 @@ class SettingsActivity : ComponentActivity() {
         val featureFlags by FeatureRepository.flags.collectAsState()
         val firstItemFocus = remember { FocusRequester() }
         var showThemePicker by remember { mutableStateOf(false) }
+        var showVideoUrlDialog by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) { runCatching { firstItemFocus.requestFocus() } }
 
@@ -353,6 +354,18 @@ class SettingsActivity : ComponentActivity() {
                                 themes[nextIndex].id
                             )
                         }
+                    )
+                }
+                item {
+                    SettingsRowItem(
+                        title = "Custom Video URL",
+                        summary = if (featureFlags.screensaverVideoUrl.isNotBlank()) {
+                            featureFlags.screensaverVideoUrl
+                        } else {
+                            "Set a local network .mp4 URL for the Custom Video screensaver"
+                        },
+                        badgeText = if (featureFlags.screensaverVideoUrl.isNotBlank()) "Set" else "None",
+                        onClick = { showVideoUrlDialog = true }
                     )
                 }
 
@@ -481,6 +494,74 @@ class SettingsActivity : ComponentActivity() {
                 },
                 onDismiss = { showThemePicker = false }
             )
+        }
+
+        if (showVideoUrlDialog) {
+            VideoUrlDialog(
+                initialUrl = featureFlags.screensaverVideoUrl,
+                onSave = { url ->
+                    FeatureRepository.setScreensaverVideoUrl(this@SettingsActivity, url)
+                    showVideoUrlDialog = false
+                },
+                onDismiss = { showVideoUrlDialog = false }
+            )
+        }
+    }
+
+    @Composable
+    private fun VideoUrlDialog(
+        initialUrl: String,
+        onSave: (String) -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        val colors = TvTheme.colors
+        var text by remember { mutableStateOf(initialUrl) }
+        androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface, RoundedCornerShape(16.dp))
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = "Custom Screensaver Video URL",
+                    color = colors.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Enter a local network .mp4 URL (e.g. http://192.168.1.10/fireplace.mp4)",
+                    color = colors.textSecondary,
+                    fontSize = 14.sp
+                )
+                androidx.compose.foundation.text.BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = colors.textPrimary,
+                        fontSize = 16.sp
+                    ),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.bgTop, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                )
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.tv.material3.Button(onClick = onDismiss) {
+                        Text("Cancel")
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    androidx.tv.material3.Button(onClick = { onSave(text) }) {
+                        Text("Save")
+                    }
+                }
+            }
         }
     }
 
