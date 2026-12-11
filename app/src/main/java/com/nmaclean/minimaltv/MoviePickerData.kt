@@ -29,7 +29,6 @@ enum class MoviePickerFilter(val label: String) {
     FAMILY("Family"),
     COMEDY("Comedy"),
     CLASSIC("Classic"),
-    UNDER_90M("Under 90m"),
     UNWATCHED("Unwatched"),
     NOT_IN_JELLYFIN("Not in Jellyfin")
 }
@@ -62,7 +61,6 @@ data class MoviePickerItem(
         MoviePickerFilter.CLASSIC -> (year != null && year < 2000) || genres.any {
             it.lowercase(Locale.US).contains("classic")
         }
-        MoviePickerFilter.UNDER_90M -> runtimeMinutes != null && runtimeMinutes in 1..90
         MoviePickerFilter.UNWATCHED -> !watched
         MoviePickerFilter.NOT_IN_JELLYFIN -> !isInJellyfin
     }

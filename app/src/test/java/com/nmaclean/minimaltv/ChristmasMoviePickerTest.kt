@@ -60,7 +60,6 @@ class ChristmasMoviePickerTest {
         assertEquals(listOf("1", "2", "3"), MoviePicker.filterMovies(sampleMovies, MoviePickerFilter.FAMILY).map { it.id })
         assertEquals(listOf("1", "2", "4"), MoviePicker.filterMovies(sampleMovies, MoviePickerFilter.COMEDY).map { it.id })
         assertEquals(listOf("2", "3"), MoviePicker.filterMovies(sampleMovies, MoviePickerFilter.CLASSIC).map { it.id })
-        assertEquals(listOf("3"), MoviePicker.filterMovies(sampleMovies, MoviePickerFilter.UNDER_90M).map { it.id })
         assertEquals(listOf("2", "3", "4"), MoviePicker.filterMovies(sampleMovies, MoviePickerFilter.UNWATCHED).map { it.id })
     }
 
