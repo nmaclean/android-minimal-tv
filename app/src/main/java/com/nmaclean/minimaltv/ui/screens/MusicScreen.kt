@@ -232,6 +232,8 @@ fun MusicScreen(
                 color = colors.textSecondary
             )
 
+            val showShuffle = selectedMode != null && selectedMode?.isLive != true
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -254,15 +256,13 @@ fun MusicScreen(
                                 } else {
                                     refreshFocus
                                 }
-                                down = playFocus
+                                down = if (showShuffle && index == 0) shuffleFocus else playFocus
                                 if (index + 1 < modeFocusRequesters.size) right = modeFocusRequesters[index + 1]
                                 if (index > 0) left = modeFocusRequesters[index - 1]
                             }
                     )
                 }
             }
-
-            val showShuffle = selectedMode != null && selectedMode?.isLive != true
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
