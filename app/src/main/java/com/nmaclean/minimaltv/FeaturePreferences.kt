@@ -6,11 +6,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class ScreensaverTimeout(val minutes: Int, val label: String) {
+    OFF(0, "Off"),
+    ONE_MIN(1, "1 min"),
+    FIVE_MIN(5, "5 min"),
+    TEN_MIN(10, "10 min"),
+    FIFTEEN_MIN(15, "15 min"),
+    THIRTY_MIN(30, "30 min"),
+    ONE_HOUR(60, "1 hour");
+
+    companion object {
+        fun fromMinutes(minutes: Int): ScreensaverTimeout =
+            entries.firstOrNull { it.minutes == minutes } ?: OFF
+    }
+}
+
 data class FeatureFlags(
     val homeEnabled: Boolean = false,
     val camerasEnabled: Boolean = false,
     val moviePickerEnabled: Boolean = false,
-    val moviePickerTheme: String = MoviePickerSeasonTheme.CHRISTMAS.id
+    val moviePickerTheme: String = MoviePickerSeasonTheme.CHRISTMAS.id,
+    val screensaverTimeoutMinutes: Int = 0
 )
 
 /**
@@ -33,11 +49,15 @@ class FeaturePreferences internal constructor(
         prefs.getString(KEY_MOVIE_PICKER_THEME, MoviePickerSeasonTheme.CHRISTMAS.id)
             ?: MoviePickerSeasonTheme.CHRISTMAS.id
 
+    fun getScreensaverTimeoutMinutes(): Int =
+        prefs.getInt(KEY_SCREENSAVER_TIMEOUT_MINUTES, 0)
+
     fun getFlags(): FeatureFlags = FeatureFlags(
         homeEnabled = isHomeEnabled(),
         camerasEnabled = isCamerasEnabled(),
         moviePickerEnabled = isMoviePickerEnabled(),
-        moviePickerTheme = getMoviePickerTheme()
+        moviePickerTheme = getMoviePickerTheme(),
+        screensaverTimeoutMinutes = getScreensaverTimeoutMinutes()
     )
 
     fun setHomeEnabled(enabled: Boolean): FeatureFlags {
@@ -60,12 +80,18 @@ class FeaturePreferences internal constructor(
         return getFlags()
     }
 
+    fun setScreensaverTimeoutMinutes(minutes: Int): FeatureFlags {
+        prefs.edit().putInt(KEY_SCREENSAVER_TIMEOUT_MINUTES, minutes).apply()
+        return getFlags()
+    }
+
     companion object {
         private const val PREFS_NAME = "minimal_tv_feature_prefs"
         private const val KEY_HOME_ENABLED = "home_enabled"
         private const val KEY_CAMERAS_ENABLED = "cameras_enabled"
         private const val KEY_MOVIE_PICKER_ENABLED = "movie_picker_enabled"
         private const val KEY_MOVIE_PICKER_THEME = "movie_picker_theme"
+        private const val KEY_SCREENSAVER_TIMEOUT_MINUTES = "screensaver_timeout_minutes"
     }
 }
 
@@ -94,5 +120,9 @@ object FeatureRepository {
 
     fun setMoviePickerTheme(context: Context, themeId: String) {
         _flags.value = FeaturePreferences(context).setMoviePickerTheme(themeId)
+    }
+
+    fun setScreensaverTimeoutMinutes(context: Context, minutes: Int) {
+        _flags.value = FeaturePreferences(context).setScreensaverTimeoutMinutes(minutes)
     }
 }

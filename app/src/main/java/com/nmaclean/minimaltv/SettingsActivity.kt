@@ -323,6 +323,22 @@ class SettingsActivity : ComponentActivity() {
                         modifier = Modifier.focusRequester(firstItemFocus)
                     )
                 }
+                item {
+                    val currentTimeout = ScreensaverTimeout.fromMinutes(featureFlags.screensaverTimeoutMinutes)
+                    SettingsRowItem(
+                        title = "Screensaver",
+                        summary = "Show ambient screensaver after inactivity (tap to cycle)",
+                        badgeText = currentTimeout.label,
+                        onClick = {
+                            val options = ScreensaverTimeout.entries
+                            val nextIndex = (options.indexOf(currentTimeout) + 1) % options.size
+                            FeatureRepository.setScreensaverTimeoutMinutes(
+                                this@SettingsActivity,
+                                options[nextIndex].minutes
+                            )
+                        }
+                    )
+                }
 
                 item {
                     Spacer(modifier = Modifier.height(8.dp))

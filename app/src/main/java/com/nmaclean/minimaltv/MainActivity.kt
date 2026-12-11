@@ -23,6 +23,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -33,6 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import com.nmaclean.minimaltv.ui.components.ScreensaverOverlay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,9 +76,14 @@ class MainActivity : ComponentActivity() {
     private val voiceStatusState = mutableStateOf<String?>(null)
     private val homeApiConfiguredState = mutableStateOf(false)
     private val showOverlayPermissionDialog = mutableStateOf(false)
+    private val lastInteractionMs = mutableLongStateOf(System.currentTimeMillis())
+    private val isScreensaverActive = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep the screen on so Android's system timeout doesn't turn off the app
+        // before the TV's own hardware idle timeout triggers.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2001)
@@ -112,8 +120,30 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val palette by ThemeRepository.palette.collectAsState()
+            val featureFlags by FeatureRepository.flags.collectAsState()
+            val timeoutMinutes = featureFlags.screensaverTimeoutMinutes
+
+            LaunchedEffect(timeoutMinutes, lastInteractionMs.longValue, isScreensaverActive.value) {
+                if (timeoutMinutes > 0 && !isScreensaverActive.value) {
+                    val timeoutMs = timeoutMinutes * 60_000L
+                    val elapsed = System.currentTimeMillis() - lastInteractionMs.longValue
+                    val remaining = (timeoutMs - elapsed).coerceAtLeast(0L)
+                    kotlinx.coroutines.delay(remaining)
+                    isScreensaverActive.value = true
+                } else if (timeoutMinutes <= 0 && isScreensaverActive.value) {
+                    isScreensaverActive.value = false
+                }
+            }
+
             TvTheme(palette = palette) {
                 MinimalTvShell()
+                ScreensaverOverlay(
+                    visible = isScreensaverActive.value,
+                    onDismiss = {
+                        lastInteractionMs.longValue = System.currentTimeMillis()
+                        isScreensaverActive.value = false
+                    }
+                )
                 if (showOverlayPermissionDialog.value) {
                     OverlayPermissionDialog(
                         onOpenSettings = {
@@ -138,6 +168,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastInteractionMs.longValue = System.currentTimeMillis()
+        if (isScreensaverActive.value) {
+            isScreensaverActive.value = false
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInteractionMs.longValue = System.currentTimeMillis()
+        if (isScreensaverActive.value) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                isScreensaverActive.value = false
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     @Composable
@@ -263,6 +312,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        lastInteractionMs.longValue = System.currentTimeMillis()
+        isScreensaverActive.value = false
         // Refresh after returning from Settings or after apps were (un)installed.
         homeApiConfiguredState.value = homeApiPreferences.isConfigured()
         if (homeApiPreferences.isConfigured() && FeatureRepository.flags.value.homeEnabled) {
