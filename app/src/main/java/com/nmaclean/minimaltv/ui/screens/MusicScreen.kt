@@ -244,6 +244,7 @@ fun MusicScreen(
                 musicModes.forEachIndexed { index, mode ->
                     val req = modeFocusRequesters[index]
                     PlaylistCard(
+                        modeId = mode.id,
                         title = mode.label,
                         imageUrl = mode.imageUrl,
                         onLoadAlbumArt = onLoadAlbumArt,
@@ -563,6 +564,7 @@ private val MODE_PALETTE = listOf(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun PlaylistCard(
+    modeId: String,
     title: String,
     imageUrl: String?,
     onLoadAlbumArt: (urlOrPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
@@ -572,13 +574,13 @@ private fun PlaylistCard(
 ) {
     val colors = TvTheme.colors
     var isFocused by remember { mutableStateOf(false) }
-    var artwork by remember(imageUrl) { mutableStateOf<Bitmap?>(null) }
+    var artwork by remember(modeId) { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(imageUrl) {
-        if (imageUrl.isNullOrBlank()) {
-            artwork = null
-        } else {
-            onLoadAlbumArt(imageUrl) { bmp -> artwork = bmp }
+    LaunchedEffect(modeId, imageUrl) {
+        if (!imageUrl.isNullOrBlank()) {
+            onLoadAlbumArt(imageUrl) { bmp ->
+                if (bmp != null) artwork = bmp
+            }
         }
     }
     val shape = RoundedCornerShape(14.dp)
