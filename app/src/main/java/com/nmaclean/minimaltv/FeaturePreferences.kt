@@ -21,12 +21,29 @@ enum class ScreensaverTimeout(val minutes: Int, val label: String) {
     }
 }
 
+enum class ScreensaverTheme(val id: String, val label: String) {
+    MINIMAL_CLOCK("minimal_clock", "Minimal Clock"),
+    FIREPLACE("fireplace", "Cozy Fireplace"),
+    SUMMERS_DAY("summers_day", "Summer's Day"),
+    SPRING_BLOSSOM("spring_blossom", "Spring Blossom"),
+    AUTUMN_LEAVES("autumn_leaves", "Autumn Leaves"),
+    WINTER_SNOW("winter_snow", "Winter Snow"),
+    CHRISTMAS("christmas", "Christmas"),
+    HALLOWEEN("halloween", "Halloween");
+
+    companion object {
+        fun fromId(id: String?): ScreensaverTheme =
+            entries.firstOrNull { it.id == id } ?: MINIMAL_CLOCK
+    }
+}
+
 data class FeatureFlags(
     val homeEnabled: Boolean = false,
     val camerasEnabled: Boolean = false,
     val moviePickerEnabled: Boolean = false,
     val moviePickerTheme: String = MoviePickerSeasonTheme.CHRISTMAS.id,
-    val screensaverTimeoutMinutes: Int = 0
+    val screensaverTimeoutMinutes: Int = 0,
+    val screensaverTheme: String = ScreensaverTheme.MINIMAL_CLOCK.id
 )
 
 /**
@@ -52,12 +69,17 @@ class FeaturePreferences internal constructor(
     fun getScreensaverTimeoutMinutes(): Int =
         prefs.getInt(KEY_SCREENSAVER_TIMEOUT_MINUTES, 0)
 
+    fun getScreensaverTheme(): String =
+        prefs.getString(KEY_SCREENSAVER_THEME, ScreensaverTheme.MINIMAL_CLOCK.id)
+            ?: ScreensaverTheme.MINIMAL_CLOCK.id
+
     fun getFlags(): FeatureFlags = FeatureFlags(
         homeEnabled = isHomeEnabled(),
         camerasEnabled = isCamerasEnabled(),
         moviePickerEnabled = isMoviePickerEnabled(),
         moviePickerTheme = getMoviePickerTheme(),
-        screensaverTimeoutMinutes = getScreensaverTimeoutMinutes()
+        screensaverTimeoutMinutes = getScreensaverTimeoutMinutes(),
+        screensaverTheme = getScreensaverTheme()
     )
 
     fun setHomeEnabled(enabled: Boolean): FeatureFlags {
@@ -85,6 +107,11 @@ class FeaturePreferences internal constructor(
         return getFlags()
     }
 
+    fun setScreensaverTheme(themeId: String): FeatureFlags {
+        prefs.edit().putString(KEY_SCREENSAVER_THEME, themeId).apply()
+        return getFlags()
+    }
+
     companion object {
         private const val PREFS_NAME = "minimal_tv_feature_prefs"
         private const val KEY_HOME_ENABLED = "home_enabled"
@@ -92,6 +119,7 @@ class FeaturePreferences internal constructor(
         private const val KEY_MOVIE_PICKER_ENABLED = "movie_picker_enabled"
         private const val KEY_MOVIE_PICKER_THEME = "movie_picker_theme"
         private const val KEY_SCREENSAVER_TIMEOUT_MINUTES = "screensaver_timeout_minutes"
+        private const val KEY_SCREENSAVER_THEME = "screensaver_theme"
     }
 }
 
@@ -124,5 +152,9 @@ object FeatureRepository {
 
     fun setScreensaverTimeoutMinutes(context: Context, minutes: Int) {
         _flags.value = FeaturePreferences(context).setScreensaverTimeoutMinutes(minutes)
+    }
+
+    fun setScreensaverTheme(context: Context, themeId: String) {
+        _flags.value = FeaturePreferences(context).setScreensaverTheme(themeId)
     }
 }
