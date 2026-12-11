@@ -339,6 +339,22 @@ class SettingsActivity : ComponentActivity() {
                         }
                     )
                 }
+                item {
+                    val currentScreensaverTheme = ScreensaverTheme.fromId(featureFlags.screensaverTheme)
+                    SettingsRowItem(
+                        title = "Screensaver Scene",
+                        summary = "Choose seasonal or holiday screensaver scene (tap to cycle)",
+                        badgeText = currentScreensaverTheme.label,
+                        onClick = {
+                            val themes = ScreensaverTheme.entries
+                            val nextIndex = (themes.indexOf(currentScreensaverTheme) + 1) % themes.size
+                            FeatureRepository.setScreensaverTheme(
+                                this@SettingsActivity,
+                                themes[nextIndex].id
+                            )
+                        }
+                    )
+                }
 
                 item {
                     Spacer(modifier = Modifier.height(8.dp))

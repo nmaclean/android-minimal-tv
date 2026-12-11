@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
                 MinimalTvShell()
                 ScreensaverOverlay(
                     visible = isScreensaverActive.value,
+                    theme = ScreensaverTheme.fromId(featureFlags.screensaverTheme),
                     onDismiss = {
                         lastInteractionMs.longValue = System.currentTimeMillis()
                         isScreensaverActive.value = false
