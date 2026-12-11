@@ -86,6 +86,8 @@ fun MusicScreen(
     val modeFocusRequesters = remember(musicModes.size) { List(musicModes.size) { FocusRequester() } }
     val shuffleFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
+    val prevFocusRequesters = remember(mediaPlayers.size) { List(mediaPlayers.size) { FocusRequester() } }
+    val nextFocusRequesters = remember(mediaPlayers.size) { List(mediaPlayers.size) { FocusRequester() } }
     val stopFocusRequesters = remember(mediaPlayers.size) { List(mediaPlayers.size) { FocusRequester() } }
 
     fun refreshState() {
@@ -354,17 +356,71 @@ fun MusicScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     mediaPlayers.forEachIndexed { index, player ->
+                        val isPlaying = player.state == "PLAYING"
+                        val prevReq = prevFocusRequesters[index]
+                        val nextReq = nextFocusRequesters[index]
                         val stopReq = stopFocusRequesters[index]
                         NowPlayingCard(
                             player = player,
                             onLoadAlbumArt = onLoadAlbumArt,
+                            prevModifier = Modifier
+                                .focusRequester(prevReq)
+                                .focusProperties {
+                                    up = playFocus
+                                    right = nextReq
+                                    if (index > 0) left = stopFocusRequesters[index - 1]
+                                },
+                            nextModifier = Modifier
+                                .focusRequester(nextReq)
+                                .focusProperties {
+                                    up = playFocus
+                                    left = prevReq
+                                    right = stopReq
+                                },
                             stopModifier = Modifier
                                 .focusRequester(stopReq)
                                 .focusProperties {
                                     up = playFocus
-                                    if (index + 1 < stopFocusRequesters.size) right = stopFocusRequesters[index + 1]
-                                    if (index > 0) left = stopFocusRequesters[index - 1]
+                                    if (isPlaying) left = nextReq
+                                    else if (index > 0) left = stopFocusRequesters[index - 1]
+                                    if (index + 1 < mediaPlayers.size) {
+                                        right = if (mediaPlayers[index + 1].state == "PLAYING") {
+                                            prevFocusRequesters[index + 1]
+                                        } else {
+                                            stopFocusRequesters[index + 1]
+                                        }
+                                    }
                                 },
+                            onPrevious = {
+                                onSendCommand(
+                                    "prev-${System.currentTimeMillis()}",
+                                    player.entityId,
+                                    "media_player",
+                                    "media_previous_track",
+                                    null
+                                ) { result ->
+                                    result.onSuccess {
+                                        refreshState()
+                                    }.onFailure { err ->
+                                        errorMessage = err.message ?: "Failed to go to previous track"
+                                    }
+                                }
+                            },
+                            onNext = {
+                                onSendCommand(
+                                    "next-${System.currentTimeMillis()}",
+                                    player.entityId,
+                                    "media_player",
+                                    "media_next_track",
+                                    null
+                                ) { result ->
+                                    result.onSuccess {
+                                        refreshState()
+                                    }.onFailure { err ->
+                                        errorMessage = err.message ?: "Failed to go to next track"
+                                    }
+                                }
+                            },
                             onStop = {
                                 onSendCommand(
                                     "stop-${System.currentTimeMillis()}",
@@ -605,8 +661,12 @@ private fun PlaylistCard(
 private fun NowPlayingCard(
     player: MusicMediaPlayerItem,
     onLoadAlbumArt: (urlOrPath: String, onResult: (Bitmap?) -> Unit) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    prevModifier: Modifier = Modifier,
+    nextModifier: Modifier = Modifier,
     stopModifier: Modifier = Modifier
 ) {
     val colors = TvTheme.colors
@@ -735,12 +795,29 @@ private fun NowPlayingCard(
                     color = colors.textMuted
                 )
 
-                MusicActionButton(
-                    label = "Stop",
-                    danger = true,
-                    onClick = onStop,
-                    modifier = stopModifier
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isPlaying) {
+                        MusicActionButton(
+                            label = "⏮",
+                            onClick = onPrevious,
+                            modifier = prevModifier
+                        )
+                        MusicActionButton(
+                            label = "⏭",
+                            onClick = onNext,
+                            modifier = nextModifier
+                        )
+                    }
+                    MusicActionButton(
+                        label = "Stop",
+                        danger = true,
+                        onClick = onStop,
+                        modifier = stopModifier
+                    )
+                }
             }
         }
     }
