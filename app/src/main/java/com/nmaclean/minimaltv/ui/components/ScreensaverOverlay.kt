@@ -31,9 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -217,68 +220,324 @@ private fun ScreensaverSceneCanvas(theme: ScreensaverTheme) {
 }
 
 private fun DrawScope.drawFireplaceScene(progress: Float, particles: List<AmbientParticle>) {
-    val flicker = 0.85f + 0.15f * sin(progress * 2f * PI.toFloat() * 6f)
+    val t = progress * 2f * PI.toFloat()
+    val flicker = 0.88f + 0.12f * sin(t * 7f) * cos(t * 3f)
+
+    // Dark room background
     drawRect(
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF0E0503), Color(0xFF2B0D04), Color(0xFF4A1805))
+            colors = listOf(Color(0xFF0A0504), Color(0xFF1A0B06), Color(0xFF240F07))
         )
     )
+
+    // Fireplace opening dimensions
+    val fireLeft = size.width * 0.22f
+    val fireRight = size.width * 0.78f
+    val fireTop = size.height * 0.30f
+    val fireBottom = size.height * 0.88f
+    val fireWidth = fireRight - fireLeft
+    val fireHeight = fireBottom - fireTop
+
+    // Subtle brick wall around the fireplace
+    val brickH = size.height * 0.055f
+    val brickW = size.width * 0.075f
+    val brickRows = (size.height / brickH).toInt() + 1
+    val brickCols = (size.width / brickW).toInt() + 2
+    for (row in 0 until brickRows) {
+        val y = row * brickH
+        val offset = if (row % 2 == 0) 0f else brickW * 0.5f
+        for (col in -1 until brickCols) {
+            val x = col * brickW + offset
+            if (x + brickW > fireLeft && x < fireRight && y + brickH > fireTop && y < fireBottom) {
+                continue
+            }
+            val distFromFire = kotlin.math.hypot(
+                (x + brickW * 0.5f) - size.width * 0.5f,
+                (y + brickH * 0.5f) - size.height * 0.65f
+            )
+            val warmth = (1f - (distFromFire / (size.width * 0.65f))).coerceIn(0f, 1f)
+            val brickColor = Color(
+                red = (0.10f + 0.16f * warmth * flicker).coerceIn(0f, 1f),
+                green = (0.04f + 0.05f * warmth * flicker).coerceIn(0f, 1f),
+                blue = 0.03f
+            )
+            drawRoundRect(
+                color = brickColor,
+                topLeft = Offset(x + 2f, y + 2f),
+                size = Size(brickW - 4f, brickH - 4f),
+                cornerRadius = CornerRadius(4f, 4f)
+            )
+        }
+    }
+
+    // Wooden mantlepiece
+    drawRoundRect(
+        color = Color(0xFF1B0E08),
+        topLeft = Offset(fireLeft - size.width * 0.05f, fireTop - size.height * 0.06f),
+        size = Size(fireWidth + size.width * 0.10f, size.height * 0.05f),
+        cornerRadius = CornerRadius(6f, 6f)
+    )
+
+    // Firebox interior (deep soot black)
+    drawRoundRect(
+        color = Color(0xFF070302),
+        topLeft = Offset(fireLeft, fireTop),
+        size = Size(fireWidth, fireHeight),
+        cornerRadius = CornerRadius(18f, 18f)
+    )
+
+    // Warm radial glow inside firebox
+    val glowCenter = Offset(size.width * 0.5f, fireBottom - fireHeight * 0.22f)
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFFFF6D00).copy(alpha = 0.45f * flicker),
-                Color(0xFFD50000).copy(alpha = 0.22f * flicker),
+                Color(0xFFFF6D00).copy(alpha = 0.55f * flicker),
+                Color(0xFFD50000).copy(alpha = 0.28f * flicker),
                 Color.Transparent
             ),
-            center = Offset(size.width * 0.5f, size.height * 0.88f),
-            radius = size.width * 0.45f
+            center = glowCenter,
+            radius = fireWidth * 0.58f
         ),
-        center = Offset(size.width * 0.5f, size.height * 0.88f),
-        radius = size.width * 0.45f
+        center = glowCenter,
+        radius = fireWidth * 0.58f
     )
-    val emberColors = listOf(Color(0xFFFFAB00), Color(0xFFFF6D00), Color(0xFFFF3D00), Color(0xFFFFD180))
+
+    // Glowing ember bed at the bottom
+    drawOval(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color(0xFFFFAB00).copy(alpha = 0.9f * flicker),
+                Color(0xFFFF3D00).copy(alpha = 0.65f * flicker),
+                Color.Transparent
+            ),
+            center = Offset(size.width * 0.5f, fireBottom - 16f),
+            radius = fireWidth * 0.40f
+        ),
+        topLeft = Offset(fireLeft + fireWidth * 0.12f, fireBottom - 44f),
+        size = Size(fireWidth * 0.76f, 52f)
+    )
+
+    // Multi-layered Bezier flames
+    val flameCount = 7
+    for (i in 0 until flameCount) {
+        val frac = (i + 0.5f) / flameCount
+        val baseX = fireLeft + fireWidth * (0.20f + 0.60f * frac)
+        val baseY = fireBottom - 26f
+        val sway = sin(t * (3f + (i % 3)) + i * 1.4f) * (fireWidth * 0.035f)
+        val heightFactor = 0.52f + 0.22f * sin(t * 4f + i * 1.9f) +
+            (1f - kotlin.math.abs(frac - 0.5f) * 2f) * 0.22f
+        val flameH = fireHeight * heightFactor.coerceIn(0.35f, 0.85f)
+        val flameW = fireWidth * (0.11f + (i % 2) * 0.03f)
+
+        // Outer red-orange flame
+        val outerPath = Path().apply {
+            moveTo(baseX - flameW, baseY)
+            cubicTo(
+                baseX - flameW * 1.1f, baseY - flameH * 0.4f,
+                baseX - flameW * 0.3f + sway * 0.6f, baseY - flameH * 0.75f,
+                baseX + sway, baseY - flameH
+            )
+            cubicTo(
+                baseX + flameW * 0.35f + sway * 0.6f, baseY - flameH * 0.72f,
+                baseX + flameW * 1.05f, baseY - flameH * 0.38f,
+                baseX + flameW, baseY
+            )
+            close()
+        }
+        drawPath(
+            path = outerPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFFF3D00).copy(alpha = 0.15f),
+                    Color(0xFFFF6D00).copy(alpha = 0.75f),
+                    Color(0xFFD50000).copy(alpha = 0.90f)
+                ),
+                startY = baseY - flameH,
+                endY = baseY
+            )
+        )
+
+        // Inner bright yellow-amber core
+        val innerH = flameH * 0.62f
+        val innerW = flameW * 0.52f
+        val innerPath = Path().apply {
+            moveTo(baseX - innerW, baseY)
+            cubicTo(
+                baseX - innerW * 0.8f, baseY - innerH * 0.45f,
+                baseX + sway * 0.5f, baseY - innerH * 0.8f,
+                baseX + sway * 0.7f, baseY - innerH
+            )
+            cubicTo(
+                baseX + innerW * 0.5f + sway * 0.5f, baseY - innerH * 0.75f,
+                baseX + innerW * 0.8f, baseY - innerH * 0.4f,
+                baseX + innerW, baseY
+            )
+            close()
+        }
+        drawPath(
+            path = innerPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFFFF59D).copy(alpha = 0.85f),
+                    Color(0xFFFFD600).copy(alpha = 0.92f),
+                    Color(0xFFFFAB00).copy(alpha = 0.95f)
+                ),
+                startY = baseY - innerH,
+                endY = baseY
+            )
+        )
+    }
+
+    // Charred wooden logs
+    val logY = fireBottom - 36f
+    drawRoundRect(
+        color = Color(0xFF23120B),
+        topLeft = Offset(fireLeft + fireWidth * 0.15f, logY),
+        size = Size(fireWidth * 0.42f, 26f),
+        cornerRadius = CornerRadius(12f, 12f)
+    )
+    drawRoundRect(
+        color = Color(0xFF1C0E08),
+        topLeft = Offset(fireLeft + fireWidth * 0.45f, logY - 6f),
+        size = Size(fireWidth * 0.40f, 28f),
+        cornerRadius = CornerRadius(12f, 12f)
+    )
+    drawRoundRect(
+        color = Color(0xFF2C170E),
+        topLeft = Offset(fireLeft + fireWidth * 0.28f, logY - 18f),
+        size = Size(fireWidth * 0.44f, 22f),
+        cornerRadius = CornerRadius(10f, 10f)
+    )
+
+    // Rising glowing sparks
+    val emberColors = listOf(Color(0xFFFFD180), Color(0xFFFFAB00), Color(0xFFFF6D00), Color(0xFFFF3D00))
     particles.forEach { p ->
-        val y = (1f - ((p.yFraction + progress * p.speed) % 1f)) * size.height
-        val sway = sin(progress * 2f * PI.toFloat() * 2f + p.phase) * 28f
-        val x = (p.xFraction * 0.6f + 0.2f) * size.width + sway
-        val alpha = (y / size.height).coerceIn(0.15f, 0.9f)
+        val life = (p.yFraction + progress * p.speed * 1.4f) % 1f
+        val y = fireBottom - life * fireHeight * 0.95f
+        val sway = sin(t * 3f + p.phase) * 24f
+        val x = fireLeft + fireWidth * (0.20f + 0.60f * p.xFraction) + sway
+        val alpha = (1f - life).coerceIn(0f, 0.9f)
         drawCircle(
             color = emberColors[p.colorIndex].copy(alpha = alpha),
-            radius = p.radius * 0.65f,
+            radius = (p.radius * 0.45f) * (1f - life * 0.5f),
             center = Offset(x, y)
         )
     }
+
+    // Hearth floor
+    drawRect(
+        color = Color(0xFF140906),
+        topLeft = Offset(0f, fireBottom),
+        size = Size(size.width, size.height - fireBottom)
+    )
 }
 
 private fun DrawScope.drawSummersDayScene(progress: Float, particles: List<AmbientParticle>) {
+    val t = progress * 2f * PI.toFloat()
+
+    // Warm summer sky gradient
     drawRect(
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF0D2B45), Color(0xFF1A4B6E), Color(0xFF2E6F7E))
+            colors = listOf(
+                Color(0xFF0E3B66),
+                Color(0xFF1F6BA1),
+                Color(0xFF5CA4C9),
+                Color(0xFFF3D59B)
+            )
         )
     )
-    val sunCenter = Offset(size.width * 0.80f, size.height * 0.22f)
+
+    // Radiant sun with soft pulsing halo
+    val sunCenter = Offset(size.width * 0.78f, size.height * 0.22f)
+    val sunPulse = 0.95f + 0.05f * sin(t * 2f)
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
+                Color(0xFFFFF8E1).copy(alpha = 0.95f),
                 Color(0xFFFFE082).copy(alpha = 0.55f),
-                Color(0xFFFFB300).copy(alpha = 0.20f),
+                Color(0xFFFFB300).copy(alpha = 0.18f),
                 Color.Transparent
             ),
             center = sunCenter,
-            radius = size.width * 0.35f
+            radius = size.width * 0.30f * sunPulse
         ),
         center = sunCenter,
-        radius = size.width * 0.35f
+        radius = size.width * 0.30f * sunPulse
     )
-    val fireflyColors = listOf(Color(0xFFFFF59D), Color(0xFFFFE082), Color(0xFFC5E1A5), Color(0xFFFFF9C4))
+    drawCircle(
+        color = Color(0xFFFFF9C4),
+        radius = size.height * 0.065f,
+        center = sunCenter
+    )
+
+    // Drifting soft clouds
+    val cloudPositions = listOf(
+        Triple(0.18f, 0.18f, 1.0f),
+        Triple(0.52f, 0.26f, 0.85f),
+        Triple(0.82f, 0.34f, 0.70f)
+    )
+    cloudPositions.forEachIndexed { idx, (startX, yFrac, scale) ->
+        val cx = ((startX + progress * (0.12f + idx * 0.04f)) % 1.25f - 0.12f) * size.width
+        val cy = size.height * yFrac
+        val r = size.height * 0.045f * scale
+        val cloudColor = Color.White.copy(alpha = 0.45f)
+        drawCircle(color = cloudColor, radius = r * 1.1f, center = Offset(cx, cy))
+        drawCircle(color = cloudColor, radius = r * 0.9f, center = Offset(cx - r * 1.0f, cy + r * 0.2f))
+        drawCircle(color = cloudColor, radius = r * 0.85f, center = Offset(cx + r * 1.05f, cy + r * 0.22f))
+        drawCircle(color = cloudColor, radius = r * 0.7f, center = Offset(cx + r * 0.45f, cy - r * 0.35f))
+    }
+
+    // Rolling green hills
+    val backHill = Path().apply {
+        moveTo(0f, size.height * 0.72f)
+        cubicTo(
+            size.width * 0.30f, size.height * 0.62f,
+            size.width * 0.65f, size.height * 0.78f,
+            size.width, size.height * 0.68f
+        )
+        lineTo(size.width, size.height)
+        lineTo(0f, size.height)
+        close()
+    }
+    drawPath(
+        path = backHill,
+        brush = Brush.verticalGradient(
+            colors = listOf(Color(0xFF2E6F40), Color(0xFF1B4332)),
+            startY = size.height * 0.62f,
+            endY = size.height
+        )
+    )
+
+    val frontHill = Path().apply {
+        moveTo(0f, size.height * 0.80f)
+        cubicTo(
+            size.width * 0.35f, size.height * 0.88f,
+            size.width * 0.70f, size.height * 0.72f,
+            size.width, size.height * 0.82f
+        )
+        lineTo(size.width, size.height)
+        lineTo(0f, size.height)
+        close()
+    }
+    drawPath(
+        path = frontHill,
+        brush = Brush.verticalGradient(
+            colors = listOf(Color(0xFF40916C), Color(0xFF1B4332)),
+            startY = size.height * 0.72f,
+            endY = size.height
+        )
+    )
+
+    // Warm floating pollen / fireflies
+    val pollenColors = listOf(Color(0xFFFFF59D), Color(0xFFFFE082), Color(0xFFC5E1A5), Color(0xFFFFF9C4))
     particles.forEach { p ->
-        val x = ((p.xFraction + progress * 0.15f * p.speed) % 1f) * size.width
-        val y = (0.35f + p.yFraction * 0.60f) * size.height +
-            sin(progress * 2f * PI.toFloat() * 2f + p.phase) * 24f
-        val pulse = 0.35f + 0.55f * (0.5f + 0.5f * sin(progress * 2f * PI.toFloat() * 3f + p.phase))
+        val x = ((p.xFraction + progress * 0.12f * p.speed) % 1f) * size.width
+        val y = (0.38f + p.yFraction * 0.55f) * size.height +
+            sin(t * 2f + p.phase) * 20f
+        val pulse = 0.30f + 0.50f * (0.5f + 0.5f * sin(t * 3f + p.phase))
         drawCircle(
-            color = fireflyColors[p.colorIndex].copy(alpha = pulse),
-            radius = p.radius * 0.7f,
+            color = pollenColors[p.colorIndex].copy(alpha = pulse),
+            radius = p.radius * 0.55f,
             center = Offset(x, y)
         )
     }
