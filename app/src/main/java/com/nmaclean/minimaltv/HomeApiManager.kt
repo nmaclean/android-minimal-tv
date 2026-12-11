@@ -36,8 +36,15 @@ data class MusicMediaPlayerItem(
     val volumeLevel: Double? = null
 )
 
+data class MusicModeItem(
+    val id: String,
+    val label: String,
+    val mediaId: String
+)
+
 data class MusicStateData(
     val speakers: List<MusicSpeakerItem>,
+    val musicModes: List<MusicModeItem>,
     val mediaPlayers: List<MusicMediaPlayerItem>
 )
 
@@ -1062,16 +1069,12 @@ class HomeApiManager(
         }
 
         internal fun parseMusicState(root: JSONObject): MusicStateData {
-            val allowedSpeakers = setOf(
-                "input_boolean.speaker_garden_room",
-                "input_boolean.speaker_kitchen_display"
-            )
             val speakers = buildList {
                 val arr = root.optJSONArray("speakers") ?: return@buildList
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val entityId = obj.optString("entityId", "")
-                    if (entityId !in allowedSpeakers) continue
+                    if (entityId.isBlank()) continue
                     add(
                         MusicSpeakerItem(
                             entityId = entityId,
@@ -1083,16 +1086,31 @@ class HomeApiManager(
                 }
             }
 
-            val allowedPlayers = setOf("kitchen display", "gardenroom speaker")
-            val seenNames = mutableSetOf<String>()
+            val musicModes = buildList {
+                val arr = root.optJSONArray("musicModes") ?: return@buildList
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "")
+                    val label = obj.optString("label", "")
+                    val mediaId = obj.optString("mediaId", "")
+                    if (id.isBlank() || label.isBlank() || mediaId.isBlank()) continue
+                    add(
+                        MusicModeItem(
+                            id = id,
+                            label = label,
+                            mediaId = mediaId
+                        )
+                    )
+                }
+            }
+
             val mediaPlayers = buildList {
                 val arr = root.optJSONArray("mediaPlayers") ?: return@buildList
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val name = obj.optString("name", "")
-                    val normalized = name.trim().lowercase(Locale.US)
-                    if (normalized !in allowedPlayers) continue
-                    if (!seenNames.add(normalized)) continue
+                    val entityId = obj.optString("entityId", "")
+                    if (entityId.isBlank()) continue
+                    val name = obj.optString("name", entityId)
                     val title = obj.optString("mediaTitle", "").takeIf { it.isNotBlank() && it != "null" }
                     val artist = obj.optString("mediaArtist", "").takeIf { it.isNotBlank() && it != "null" }
                     val album = obj.optString("mediaAlbum", "").takeIf { it.isNotBlank() && it != "null" }
@@ -1103,7 +1121,7 @@ class HomeApiManager(
                     } else null
                     add(
                         MusicMediaPlayerItem(
-                            entityId = obj.optString("entityId", ""),
+                            entityId = entityId,
                             name = name,
                             state = obj.optString("state", "OFF").uppercase(Locale.US),
                             mediaTitle = title,
@@ -1116,7 +1134,11 @@ class HomeApiManager(
                 }
             }
 
-            return MusicStateData(speakers = speakers, mediaPlayers = mediaPlayers)
+            return MusicStateData(
+                speakers = speakers,
+                musicModes = musicModes,
+                mediaPlayers = mediaPlayers
+            )
         }
 
         internal fun parseMoviePickerMovies(root: JSONObject): List<MoviePickerItem> {

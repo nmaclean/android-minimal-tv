@@ -45,6 +45,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nmaclean.minimaltv.MusicMediaPlayerItem
+import com.nmaclean.minimaltv.MusicModeItem
 import com.nmaclean.minimaltv.MusicSpeakerItem
 import com.nmaclean.minimaltv.MusicStateData
 import com.nmaclean.minimaltv.R
@@ -54,22 +55,6 @@ import com.nmaclean.minimaltv.ui.theme.focusCyanBorder
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.roundToInt
-
-private data class MusicPlaylist(
-    val title: String,
-    val mediaId: String
-)
-
-private val MUSIC_PLAYLISTS = listOf(
-    MusicPlaylist(
-        title = "Christmas Playlist",
-        mediaId = "library://playlist/15"
-    ),
-    MusicPlaylist(
-        title = "Easy-Going Pop",
-        mediaId = "ytmusic--f8fbSDbB://playlist/RDCLAK5uy_njvsGKIUycy_a4h7zTS8upbKhHcMVzHFM"
-    )
-)
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -88,24 +73,26 @@ fun MusicScreen(
 ) {
     val colors = TvTheme.colors
     var speakers by remember { mutableStateOf<List<MusicSpeakerItem>>(emptyList()) }
+    var musicModes by remember { mutableStateOf<List<MusicModeItem>>(emptyList()) }
     var mediaPlayers by remember { mutableStateOf<List<MusicMediaPlayerItem>>(emptyList()) }
-    var selectedPlaylist by remember { mutableStateOf(MUSIC_PLAYLISTS.first()) }
+    var selectedMode by remember { mutableStateOf<MusicModeItem?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val refreshFocus = remember { FocusRequester() }
-    val speaker0Focus = remember { FocusRequester() }
-    val speaker1Focus = remember { FocusRequester() }
-    val playlist0Focus = remember { FocusRequester() }
-    val playlist1Focus = remember { FocusRequester() }
+    val speakerFocusRequesters = remember(speakers.size) { List(speakers.size) { FocusRequester() } }
+    val modeFocusRequesters = remember(musicModes.size) { List(musicModes.size) { FocusRequester() } }
     val playFocus = remember { FocusRequester() }
-    val stop0Focus = remember { FocusRequester() }
-    val stop1Focus = remember { FocusRequester() }
+    val stopFocusRequesters = remember(mediaPlayers.size) { List(mediaPlayers.size) { FocusRequester() } }
 
     fun refreshState() {
         if (!homeApiConfigured) return
         onLoadMusicState { result ->
             result.onSuccess { data ->
                 speakers = data.speakers
+                musicModes = data.musicModes
+                if (selectedMode == null || data.musicModes.none { it.id == selectedMode?.id }) {
+                    selectedMode = data.musicModes.firstOrNull()
+                }
                 mediaPlayers = data.mediaPlayers
                 errorMessage = null
             }.onFailure { err ->
@@ -152,7 +139,11 @@ fun MusicScreen(
                 modifier = Modifier
                     .focusRequester(refreshFocus)
                     .focusProperties {
-                        down = if (speakers.isNotEmpty()) speaker0Focus else playlist0Focus
+                        down = when {
+                            speakerFocusRequesters.isNotEmpty() -> speakerFocusRequesters.first()
+                            modeFocusRequesters.isNotEmpty() -> modeFocusRequesters.first()
+                            else -> playFocus
+                        }
                     }
             )
         }
@@ -188,16 +179,20 @@ fun MusicScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 speakers.forEachIndexed { index, speaker ->
-                    val req = if (index == 0) speaker0Focus else speaker1Focus
+                    val req = speakerFocusRequesters[index]
                     SpeakerToggleChip(
                         speaker = speaker,
                         modifier = Modifier
                             .focusRequester(req)
                             .focusProperties {
                                 up = refreshFocus
-                                down = if (index == 0) playlist0Focus else playlist1Focus
-                                if (index == 0 && speakers.size > 1) right = speaker1Focus
-                                if (index == 1) left = speaker0Focus
+                                if (modeFocusRequesters.isNotEmpty()) {
+                                    down = modeFocusRequesters[index.coerceAtMost(modeFocusRequesters.lastIndex)]
+                                } else {
+                                    down = playFocus
+                                }
+                                if (index + 1 < speakerFocusRequesters.size) right = speakerFocusRequesters[index + 1]
+                                if (index > 0) left = speakerFocusRequesters[index - 1]
                             },
                         onClick = {
                             val previousSpeakers = speakers
@@ -238,23 +233,24 @@ fun MusicScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                MUSIC_PLAYLISTS.forEachIndexed { index, playlist ->
-                    val req = if (index == 0) playlist0Focus else playlist1Focus
+                musicModes.forEachIndexed { index, mode ->
+                    val req = modeFocusRequesters[index]
                     PlaylistCard(
-                        title = playlist.title,
-                        selected = selectedPlaylist.mediaId == playlist.mediaId,
-                        onClick = { selectedPlaylist = playlist },
+                        title = mode.label,
+                        selected = selectedMode?.id == mode.id,
+                        onClick = { selectedMode = mode },
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(req)
                             .focusProperties {
-                                up = if (index == 0 && speakers.isNotEmpty()) speaker0Focus
-                                else if (index == 1 && speakers.size > 1) speaker1Focus
-                                else if (speakers.isNotEmpty()) speaker0Focus
-                                else refreshFocus
+                                up = if (speakerFocusRequesters.isNotEmpty()) {
+                                    speakerFocusRequesters[index.coerceAtMost(speakerFocusRequesters.lastIndex)]
+                                } else {
+                                    refreshFocus
+                                }
                                 down = playFocus
-                                if (index == 0) right = playlist1Focus
-                                if (index == 1) left = playlist0Focus
+                                if (index + 1 < modeFocusRequesters.size) right = modeFocusRequesters[index + 1]
+                                if (index > 0) left = modeFocusRequesters[index - 1]
                             }
                     )
                 }
@@ -263,15 +259,17 @@ fun MusicScreen(
             MusicActionButton(
                 label = "Play",
                 accent = true,
+                enabled = selectedMode != null,
                 modifier = Modifier
                     .focusRequester(playFocus)
                     .focusProperties {
-                        up = playlist0Focus
-                        if (mediaPlayers.isNotEmpty()) down = stop0Focus
+                        up = if (modeFocusRequesters.isNotEmpty()) modeFocusRequesters.first() else refreshFocus
+                        if (stopFocusRequesters.isNotEmpty()) down = stopFocusRequesters.first()
                     },
                 onClick = {
+                    val mode = selectedMode ?: return@MusicActionButton
                     val data = JSONObject().apply {
-                        put("media_id", selectedPlaylist.mediaId)
+                        put("media_id", mode.mediaId)
                     }
                     onSendCommand(
                         "music-${System.currentTimeMillis()}",
@@ -311,7 +309,7 @@ fun MusicScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     mediaPlayers.forEachIndexed { index, player ->
-                        val stopReq = if (index == 0) stop0Focus else stop1Focus
+                        val stopReq = stopFocusRequesters[index]
                         NowPlayingCard(
                             player = player,
                             onLoadAlbumArt = onLoadAlbumArt,
@@ -319,8 +317,8 @@ fun MusicScreen(
                                 .focusRequester(stopReq)
                                 .focusProperties {
                                     up = playFocus
-                                    if (index == 0 && mediaPlayers.size > 1) right = stop1Focus
-                                    if (index == 1) left = stop0Focus
+                                    if (index + 1 < stopFocusRequesters.size) right = stopFocusRequesters[index + 1]
+                                    if (index > 0) left = stopFocusRequesters[index - 1]
                                 },
                             onStop = {
                                 onSendCommand(
