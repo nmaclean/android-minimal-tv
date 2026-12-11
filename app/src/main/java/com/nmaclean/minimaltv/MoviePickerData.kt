@@ -87,6 +87,27 @@ object MoviePicker {
         } else {
             matching
         }
-        return candidates[random.nextInt(candidates.size)]
+        // Prefer newer Jellyfin movies unless the user explicitly chose Classic.
+        val weights = candidates.map { movie ->
+            val jellyfinBoost = if (movie.isInJellyfin) 2.0 else 1.0
+            val recencyBoost = if (filter == MoviePickerFilter.CLASSIC) {
+                1.0
+            } else {
+                when {
+                    (movie.year ?: 0) >= 2020 -> 3.0
+                    (movie.year ?: 0) >= 2010 -> 2.0
+                    (movie.year ?: 0) >= 2000 -> 1.3
+                    else -> 1.0
+                }
+            }
+            jellyfinBoost * recencyBoost
+        }
+        val totalWeight = weights.sum()
+        var target = random.nextDouble() * totalWeight
+        for (i in candidates.indices) {
+            target -= weights[i]
+            if (target <= 0.0) return candidates[i]
+        }
+        return candidates.last()
     }
 }
